@@ -634,11 +634,14 @@ impl eframe::App for ArborApp {
         self.mat_textures.clear();
         for m in &sh.doc.materials {
             let Some(path) = &m.texture else { continue };
-            let entry = self.tex_cache.entry(path.clone()).or_insert_with(|| {
-                crate::textures::load(path).ok().map(|img| {
+            // bark pictures that don't repeat cleanly are blended across their edges
+            let seams = sh.doc.bark_seams(m.id);
+            let key = format!("{}{}:{path}", seams.0 as u8, seams.1 as u8);
+            let entry = self.tex_cache.entry(key.clone()).or_insert_with(|| {
+                crate::textures::load_bark(path, seams, false).ok().map(|img| {
                     let ci = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
                     // mipmaps: large (e.g. 4K) bark textures stay smooth instead of shimmering when small on screen
-                    ctx.load_texture(path.clone(), ci, egui::TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..egui::TextureOptions::LINEAR_REPEAT })
+                    ctx.load_texture(key, ci, egui::TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..egui::TextureOptions::LINEAR_REPEAT })
                 })
             });
             if let Some(h) = entry {
@@ -649,10 +652,12 @@ impl eframe::App for ArborApp {
         self.mat_normals.clear();
         for m in &sh.doc.materials {
             let Some(path) = &m.normal_map else { continue };
-            let entry = self.tex_cache.entry(format!("normal:{path}")).or_insert_with(|| {
-                crate::textures::load(path).ok().map(|img| {
+            let seams = sh.doc.bark_seams(m.id);
+            let key = format!("normal:{}{}:{path}", seams.0 as u8, seams.1 as u8);
+            let entry = self.tex_cache.entry(key.clone()).or_insert_with(|| {
+                crate::textures::load_bark(path, seams, true).ok().map(|img| {
                     let ci = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
-                    ctx.load_texture(format!("normal:{path}"), ci, egui::TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..egui::TextureOptions::LINEAR_REPEAT })
+                    ctx.load_texture(key, ci, egui::TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..egui::TextureOptions::LINEAR_REPEAT })
                 })
             });
             if let Some(h) = entry {

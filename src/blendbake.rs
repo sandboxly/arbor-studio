@@ -32,8 +32,17 @@ pub struct BakedMaterial {
 
 type Img = image::RgbaImage;
 
-fn load_full(path: &str, cache: &mut HashMap<String, Option<std::sync::Arc<Img>>>) -> Option<std::sync::Arc<Img>> {
-    cache.entry(path.to_string()).or_insert_with(|| image::open(path).ok().map(|i| std::sync::Arc::new(i.to_rgba8()))).clone()
+/// A layer's full-size picture, blended across the edges that don't repeat cleanly (as the
+/// viewport and the exported textures show it).
+fn load_full(path: &str, seams: (bool, bool), normal: bool, cache: &mut HashMap<String, Option<std::sync::Arc<Img>>>) -> Option<std::sync::Arc<Img>> {
+    cache
+        .entry(format!("{}{}{}:{path}", seams.0 as u8, seams.1 as u8, normal as u8))
+        .or_insert_with(|| match crate::textures::full_bark(path, seams, normal) {
+            Ok(Some(img)) => Some(std::sync::Arc::new(img)),
+            Ok(None) => image::open(path).ok().map(|i| std::sync::Arc::new(i.to_rgba8())),
+            Err(_) => None,
+        })
+        .clone()
 }
 
 /// Bilinear sample with repeat wrapping, `x`, `y` in texels (top-left origin), as 0..1 floats.
@@ -67,8 +76,8 @@ struct Look {
 fn look(doc: &Document, id: u32, cache: &mut HashMap<String, Option<std::sync::Arc<Img>>>) -> Look {
     match doc.material(id) {
         Some(m) => Look {
-            color: m.texture.as_deref().and_then(|p| load_full(p, cache)),
-            normal: m.normal_map.as_deref().and_then(|p| load_full(p, cache)),
+            color: m.texture.as_deref().and_then(|p| load_full(p, doc.bark_seams(id), false, cache)),
+            normal: m.normal_map.as_deref().and_then(|p| load_full(p, doc.bark_seams(id), true, cache)),
             flip: m.normal_flip_green,
             strength: m.normal_strength,
             roughness: m.roughness,

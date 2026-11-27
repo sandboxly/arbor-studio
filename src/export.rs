@@ -343,6 +343,29 @@ fn tri_blend_key(doc: &Document, m: &Mesh, ti: usize) -> Option<(SlotKey, usize,
     Some((key_of(b, false), k, m.gen[m.tris[ti][0] as usize]))
 }
 
+/// The picture file an exported bark material uses: a bark picture that doesn't repeat cleanly
+/// is written blended across its edges (as the viewport shows it) to a temporary PNG named after
+/// the original; any other picture is used as it is.
+fn bark_picture(doc: &Document, id: u32, path: String, normal: bool) -> String {
+    use std::hash::{Hash, Hasher};
+    let seams = doc.bark_seams(id);
+    if !seams.0 && !seams.1 {
+        return path;
+    }
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (&path, seams, normal, std::fs::metadata(&path).and_then(|m| m.modified()).ok()).hash(&mut h);
+    let stem = Path::new(&path).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "bark".into());
+    let dir = std::env::temp_dir().join("arbor_studio_bark").join(format!("{:016x}", h.finish()));
+    let out = dir.join(format!("{stem}_seamless.png"));
+    if out.is_file() {
+        return out.display().to_string();
+    }
+    match crate::textures::full_bark(&path, seams, normal) {
+        Ok(Some(img)) if std::fs::create_dir_all(&dir).is_ok() && img.save(&out).is_ok() => out.display().to_string(),
+        _ => path,
+    }
+}
+
 /// The materials the exported meshes actually use, in a stable order.
 fn slots(doc: &Document, meshes: &[&Mesh], bb_texture: Option<&str>, baked: &[crate::blendbake::BakedMaterial]) -> Vec<Slot> {
     let mut used: Vec<SlotKey> = vec![];
@@ -417,8 +440,8 @@ fn slots(doc: &Document, meshes: &[&Mesh], bb_texture: Option<&str>, baked: &[cr
                     key,
                     name: safe_name(&m.name),
                     color: m.color.map(|c| c as f32 / 255.0),
-                    texture: m.texture.clone().filter(|p| Path::new(p).is_file()),
-                    normal_map: m.normal_map.clone().filter(|p| Path::new(p).is_file()),
+                    texture: m.texture.clone().filter(|p| Path::new(p).is_file()).map(|p| bark_picture(doc, id, p, false)),
+                    normal_map: m.normal_map.clone().filter(|p| Path::new(p).is_file()).map(|p| bark_picture(doc, id, p, true)),
                     normal_scale: m.normal_strength,
                     normal_flip_green: m.normal_flip_green,
                     roughness: m.roughness,

@@ -1663,6 +1663,20 @@ impl Document {
     }
     /// The material id of layer `k` of a generator's stems (0 = its own material; ids of 0 =
     /// the default look). Layers past the last one use the last.
+    /// Is this material drawn as bark (on a trunk, branch or root, or as one of their gradient
+    /// layers)? Bark pictures repeat along the stem, so they are blended across edges that
+    /// don't meet ([`crate::textures::edge_seams`]).
+    pub fn is_bark_material(&self, id: u32) -> bool {
+        self.generators.iter().filter(|g| g.kind != GenKind::Leaves).any(|g| g.material == Some(id) || g.blend.as_ref().is_some_and(|b| b.layers.iter().any(|l| l.material == Some(id))))
+    }
+    /// Which edges of a material's pictures are blended so they repeat cleanly on bark
+    /// (left/right, top/bottom); none for materials not drawn as bark.
+    pub fn bark_seams(&self, id: u32) -> (bool, bool) {
+        match self.material(id) {
+            Some(m) if self.is_bark_material(id) => crate::textures::material_seams(m.texture.as_deref(), m.normal_map.as_deref()),
+            _ => (false, false),
+        }
+    }
     pub fn layer_material_id(&self, gen_id: u32, k: u32) -> u32 {
         let Some(g) = self.get(gen_id) else { return 0 };
         if k == 0 {

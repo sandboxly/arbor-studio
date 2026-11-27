@@ -385,7 +385,7 @@ pub fn offscreen_textures(doc: &Document) -> OffscreenTextures {
         .iter()
         .filter_map(|mat| {
             let p = mat.texture.as_deref()?;
-            crate::textures::load(p).ok().map(|img| (mat.id, (img, mat.alpha_cutout)))
+            crate::textures::load_bark(p, doc.bark_seams(mat.id), false).ok().map(|img| (mat.id, (img, mat.alpha_cutout)))
         })
         .collect()
 }
