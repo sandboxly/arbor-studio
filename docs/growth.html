@@ -14,8 +14,8 @@
 <p class="lead">A tree can grow in your game: from nothing to the mature tree you designed, through stages such as Sprout, Sapling, Young and Mature. ArborStudio grows the tree the way trees grow: as a whole, every branch, twig and leaf a little each season, so a young tree is a small tree in its mature proportions that fills out and gets denser, not a bare pole that sprouts branches later. You tune this per generator. The growth is animated on the tree's own mesh and exported as morph targets with one animation clip per stage, which Godot, Unity and Unreal play without a plugin.</p>
 
 <div class="gallery wide">
-<figure><img src="images/growth-012.jpg" alt="The oak preset at 12 percent: a small sapling that already divides into its three leaders, with a few leaves"><figcaption>Sprout (0.12)</figcaption></figure>
-<figure><img src="images/growth-025.jpg" alt="The oak at a quarter of its growth: a young tree with thin branches and a sparse crown"><figcaption>0.25</figcaption></figure>
+<figure><img src="images/growth-012.jpg" alt="The oak preset at 12 percent: a small sapling that already divides into its leaders, with a full head of leaves"><figcaption>Sprout (0.12)</figcaption></figure>
+<figure><img src="images/growth-025.jpg" alt="The oak at a quarter of its growth: a young tree with short branches and an open crown"><figcaption>0.25</figcaption></figure>
 <figure><img src="images/growth-038.jpg" alt="The oak at 38 percent: a young tree with a small, open crown of the mature tree's shape"><figcaption>Sapling (0.38)</figcaption></figure>
 <figure><img src="images/growth-068.jpg" alt="The oak at 68 percent: a larger tree with a fuller crown, still a little thinner and sparser than the mature tree"><figcaption>Young (0.68)</figcaption></figure>
 <figure><img src="images/growth-100.jpg" alt="The mature oak"><figcaption>Mature (1.0)</figcaption></figure>
@@ -25,12 +25,12 @@
 
 <h3 id="early">What a very young tree looks like</h3>
 <div class="gallery">
-<figure><img src="images/growth-low-03.jpg" alt="The oak at 3 percent of its growth: a trunk thinner than a pencil line that splits into two leaders, no leaves"><figcaption>0.03</figcaption></figure>
-<figure><img src="images/growth-low-06.jpg" alt="The oak at 6 percent: the same whip, a little taller, the fork base a small pointed swelling"><figcaption>0.06</figcaption></figure>
-<figure><img src="images/growth-low-12.jpg" alt="The oak at 12 percent: a slim sapling with its two leaders, short side shoots and the first few leaves"><figcaption>0.12</figcaption></figure>
-<figure><img src="images/growth-low-20.jpg" alt="The oak at 20 percent: a sapling with side branches, a loose cluster of leaves and small roots at the base"><figcaption>0.20</figcaption></figure>
+<figure><img src="images/growth-low-03.jpg" alt="The oak at 3 percent of its growth: a tiny trunk with the mature proportions, a flared foot and two leaders, with a first leaf"><figcaption>0.03</figcaption></figure>
+<figure><img src="images/growth-low-06.jpg" alt="The oak at 6 percent: the same small tree a little taller, with short side shoots and its first leaves"><figcaption>0.06</figcaption></figure>
+<figure><img src="images/growth-low-12.jpg" alt="The oak at 12 percent: a sapling with its leaders, side branches and a full head of leaves"><figcaption>0.12</figcaption></figure>
+<figure><img src="images/growth-low-20.jpg" alt="The oak at 20 percent: a sapling with side branches, a rounded crown of leaves and roots at the base"><figcaption>0.20</figcaption></figure>
 </div>
-<p>The Oak preset close up at low growth values, each picture framed to the young tree. Below about 0.1 the tree is a small sapling: the trunk and its leaders have their final shape and proportions, side branches are short stubs and there are no leaves yet. Where the trunk splits, the base of the fork shows as a small pointed swelling, a smaller copy of its final base. From about 0.1 the first leaves come out, a little smaller than mature leaves, and side shoots become visible; roots appear as short spurs at the base. Seen from the mature tree's distance, a tree below 0.1 is only a few pixels tall, so the first stage of a growth clip usually starts around 0.1. To see any point yourself, scrub the <strong>Growth</strong> slider, or ask an agent for <code>render_preview</code> with <code>growth</code> and a close <code>target</code> and <code>distance</code>.</p>
+<p>The Oak preset close up at low growth values, each picture framed to the young tree. Below about 0.1 the tree is a small sapling: the trunk and its leaders have their final shape and proportions, side branches are short shoots, and the first leaves come out with the young trunk. By about 0.1 the sapling has a full head of leaves, a little smaller than mature leaves, and roots show as short spurs at the base. Seen from the mature tree's distance, a tree below 0.1 is only a few pixels tall, so the first stage of a growth clip usually starts around 0.1. To see any point yourself, scrub the <strong>Growth</strong> slider, or ask an agent for <code>render_preview</code> with <code>growth</code> and a close <code>target</code> and <code>distance</code>.</p>
 
 <h2>How a tree grows</h2>
 <p>Growth runs from <strong>0</strong> (nothing above the ground) to <strong>1</strong> (the tree as designed). On the way:</p>
