@@ -90,7 +90,7 @@ pub fn group(n: u32) -> String {
 
 /// The skeleton and mesh of one level at reduction `s` (0 = usual detail).
 fn at(doc: &Document, full: &Skeleton, level: u32, s: f32) -> (Skeleton, Mesh) {
-    let lodf = if s <= 0.0 { lod(level) } else { lod_blend(level, s) };
+    let lodf = if s <= 0.0 { lod(level) } else { lod_blend(level, s, doc.budget.keep_leaves) };
     let mut sk = full.clone();
     if lodf != lod(0) {
         reduce_detail(doc, &mut sk, &lodf);
@@ -250,6 +250,25 @@ mod tests {
         doc.budget.fit = false;
         let r = report(&doc);
         assert!(r[0].over && r[0].triangles == r[0].usual_triangles);
+    }
+
+    /// `keep_leaves`: a level is fitted by its stems alone, so every level keeps its usual leaves
+    /// and still meets a budget its bark alone could not.
+    #[test]
+    fn keep_leaves_fits_by_the_stems() {
+        let mut doc = preset("Oak").unwrap();
+        let usual: Vec<usize> = (0..4).map(|l| level_mesh(&doc, l).1.leaf_first.len()).collect();
+        doc.budget.enabled = true;
+        doc.budget.auto = false;
+        doc.budget.keep_leaves = true;
+        let r = report(&doc);
+        let leaf_tris: Vec<u32> = (0..4).map(|l| { let m = level_mesh(&doc, l).1; (m.tris.len() - m.leaf_tri_start) as u32 }).collect();
+        doc.budget.levels = [0, 0, 0, leaf_tris[3] + (r[3].usual_triangles - leaf_tris[3]) / 3];
+        let r = report(&doc);
+        assert!(r[3].reduced && !r[3].over && r[3].triangles <= doc.budget.levels[3], "{:?}", r[3]);
+        for l in 0..4 {
+            assert_eq!(level_mesh(&doc, l).1.leaf_first.len(), usual[l as usize], "LOD{l} lost leaves");
+        }
     }
 
     #[test]

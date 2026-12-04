@@ -115,41 +115,58 @@ pub struct Lod {
     pub leaf_size: f32,
     /// Share of the finest stems (twigs first) left out, with what grows on them.
     pub prune: f32,
+    /// Share of the finest stems (twigs first) drawn without bark: their leaves stay
+    /// (`TriangleBudget::keep_leaves`). What a far conifer's needles hide anyway.
+    pub bare: f32,
 }
 
 pub fn lod(level: u32) -> Lod {
     match level {
-        0 => Lod { sides: 1.0, segments: 1.0, leaves: 1.0, leaf_size: 1.0, prune: 0.0 },
-        1 => Lod { sides: 0.65, segments: 0.7, leaves: 0.6, leaf_size: 1.29, prune: 0.0 },
-        2 => Lod { sides: 0.45, segments: 0.5, leaves: 0.35, leaf_size: 1.69, prune: 0.0 },
+        0 => Lod { sides: 1.0, segments: 1.0, leaves: 1.0, leaf_size: 1.0, prune: 0.0, bare: 0.0 },
+        1 => Lod { sides: 0.65, segments: 0.7, leaves: 0.6, leaf_size: 1.29, prune: 0.0, bare: 0.0 },
+        2 => Lod { sides: 0.45, segments: 0.5, leaves: 0.35, leaf_size: 1.69, prune: 0.0, bare: 0.0 },
         // leaves grow by 1 / sqrt(share kept), so the crown keeps its leaf area
-        _ => Lod { sides: 0.25, segments: 0.3, leaves: 0.15, leaf_size: 2.58, prune: 0.0 },
+        _ => Lod { sides: 0.25, segments: 0.3, leaves: 0.15, leaf_size: 2.58, prune: 0.0, bare: 0.0 },
     }
 }
 
 /// The least stem detail a triangle budget may reduce a level to (reduction 1).
-const FLOOR: Lod = Lod { sides: 0.12, segments: 0.15, leaves: 0.04, leaf_size: 5.0, prune: 0.0 };
+const FLOOR: Lod = Lod { sides: 0.12, segments: 0.15, leaves: 0.04, leaf_size: 5.0, prune: 0.0, bare: 0.0 };
 /// At reduction 2 (the most a budget may take away) only this share of the leaves is left and
 /// this share of the stems, the finest ones, is left out.
 const FLOOR_LEAVES: f32 = 0.006;
 const MAX_PRUNE: f32 = 0.9;
+/// With `keep_leaves`, at reduction 2 this share of the stems that are not trunks (or a trunk's
+/// leaders) is drawn without bark.
+const MAX_BARE: f32 = 1.0;
 
 /// Detail between a level's usual amount (`s` = 0) and the least detail allowed, for fitting a
 /// level into a triangle budget. From 0 to 1 the stems get fewer sides and rings and the leaves
 /// thin out; from 1 to 2 the leaves thin out further and the finest twigs (with their leaves)
 /// are left out, smallest first, which is what a distant tree loses first. Kept leaves grow by
 /// 1 / sqrt(share kept), so the crown keeps its leaf area.
-pub fn lod_blend(level: u32, s: f32) -> Lod {
+///
+/// With `keep_leaves` (`TriangleBudget::keep_leaves`) the leaves stay at the level's usual share
+/// throughout: from 0 to 1 only the stems lose sides and rings, from 1 to 2 the finest stems lose
+/// their bark altogether (`bare`), smallest first, and keep their leaves. For a tree whose leaves
+/// hide its twigs (a conifer's needle sprays): thinning the leaves to make room for bark nobody
+/// sees left a far spruce a few metre-wide cards on a bare stem (Langsommar, 2026-12-04).
+pub fn lod_blend(level: u32, s: f32, keep_leaves: bool) -> Lod {
     let a = lod(level.min(3));
     let s = s.clamp(0.0, 2.0);
+    if keep_leaves {
+        let st = s.min(1.0);
+        let mix = |x: f32, y: f32| x + (y - x) * st;
+        return Lod { sides: mix(a.sides, FLOOR.sides), segments: mix(a.segments, FLOOR.segments), leaves: a.leaves, leaf_size: a.leaf_size, prune: 0.0, bare: MAX_BARE * (s - 1.0).max(0.0) };
+    }
     if s > 1.0 {
         let u = s - 1.0;
         let leaves = FLOOR.leaves * (FLOOR_LEAVES / FLOOR.leaves).powf(u);
-        return Lod { sides: FLOOR.sides, segments: FLOOR.segments, leaves, leaf_size: 1.0 / leaves.sqrt(), prune: MAX_PRUNE * u };
+        return Lod { sides: FLOOR.sides, segments: FLOOR.segments, leaves, leaf_size: 1.0 / leaves.sqrt(), prune: MAX_PRUNE * u, bare: 0.0 };
     }
     let mix = |x: f32, y: f32| x + (y - x) * s;
     let leaves = mix(a.leaves, FLOOR.leaves);
-    Lod { sides: mix(a.sides, FLOOR.sides), segments: mix(a.segments, FLOOR.segments), leaves, leaf_size: 1.0 / leaves.sqrt(), prune: 0.0 }
+    Lod { sides: mix(a.sides, FLOOR.sides), segments: mix(a.segments, FLOOR.segments), leaves, leaf_size: 1.0 / leaves.sqrt(), prune: 0.0, bare: 0.0 }
 }
 
 /// Leave out the finest stems: a share `prune` of the stems that are not trunks or a trunk's
@@ -167,28 +184,11 @@ fn prune_finest(doc: &Document, sk: &mut Skeleton, prune: f32) -> f32 {
     for i in 0..n {
         shed[i] = doc.get(sk.stems[i].gen).is_some_and(|g| doc.is_shed(g)) || sk.stems[i].parent.is_some_and(|p| shed[p]);
     }
-    let mut cand: Vec<usize> = (0..n).filter(|&i| !structural(i) && !shed[i]).collect();
+    let cand: Vec<usize> = (0..n).filter(|&i| !structural(i) && !shed[i]).collect();
     if cand.is_empty() || prune <= 0.0 {
         return 1.0;
     }
-    cand.sort_by(|&a, &b| {
-        let sa = sk.stems[a].radii[0] * sk.stems[a].length;
-        let sb = sk.stems[b].radii[0] * sk.stems[b].length;
-        sa.total_cmp(&sb)
-    });
-    let cut = ((cand.len() as f32) * prune.clamp(0.0, 1.0)).round() as usize;
-    let mut gone = vec![false; n];
-    for &i in &cand[..cut] {
-        gone[i] = true;
-    }
-    // parents come before their children, so one pass carries removal down the hierarchy
-    for i in 0..n {
-        if let Some(p) = sk.stems[i].parent {
-            if gone[p] {
-                gone[i] = true;
-            }
-        }
-    }
+    let gone = finest(sk, cand, prune);
     let mut map = vec![usize::MAX; n];
     let mut stems = Vec::with_capacity(n);
     for (i, st) in sk.stems.drain(..).enumerate() {
@@ -210,6 +210,44 @@ fn prune_finest(doc: &Document, sk: &mut Skeleton, prune: f32) -> f32 {
         l.stem = map[l.stem];
     }
     after as f32 / before as f32
+}
+
+/// The share `share` of the stems `cand` that are finest (base radius x length, smallest first),
+/// and everything growing on them: a stem's flag per stem.
+fn finest(sk: &Skeleton, mut cand: Vec<usize>, share: f32) -> Vec<bool> {
+    let n = sk.stems.len();
+    cand.sort_by(|&a, &b| {
+        let sa = sk.stems[a].radii[0] * sk.stems[a].length;
+        let sb = sk.stems[b].radii[0] * sk.stems[b].length;
+        sa.total_cmp(&sb)
+    });
+    let cut = ((cand.len() as f32) * share.clamp(0.0, 1.0)).round() as usize;
+    let mut out = vec![false; n];
+    for &i in &cand[..cut] {
+        out[i] = true;
+    }
+    // parents come before their children, so one pass carries it down the hierarchy
+    for i in 0..n {
+        if let Some(p) = sk.stems[i].parent {
+            if out[p] {
+                out[i] = true;
+            }
+        }
+    }
+    out
+}
+
+/// The stems drawn without bark at `share` (`Lod::bare`): the finest that are not trunks, a
+/// trunk's leaders or roots, and what grows on them. Their leaves are drawn as ever.
+fn bare_stems(sk: &Skeleton, share: f32) -> Vec<bool> {
+    if share <= 0.0 {
+        return vec![false; sk.stems.len()];
+    }
+    let structural = |i: usize| {
+        let st = &sk.stems[i];
+        st.parent.is_none() || st.root || (st.fork && st.parent.is_some_and(|p| sk.stems[p].parent.is_none()))
+    };
+    finest(sk, (0..sk.stems.len()).filter(|&i| !structural(i)).collect(), share)
 }
 
 /// Sides around a stem: (full detail, at this LOD). Trunks keep at least five sides at low
@@ -2140,7 +2178,15 @@ pub fn build_mesh_with(doc: &Document, sk: &Skeleton, lodf: &Lod, level: u32) ->
         .collect();
     let mut grids: Vec<Grid> = Vec::with_capacity(sk.stems.len());
     let mut removed: Vec<Vec<bool>> = Vec::with_capacity(sk.stems.len());
+    // Stems drawn without bark (`Lod::bare`): an empty grid keeps the indices; nothing joins it,
+    // since a bare stem's children are bare too.
+    let bare = bare_stems(sk, lodf.bare);
     for (si, st) in sk.stems.iter().enumerate() {
+        if bare[si] {
+            grids.push(Grid { base: m.pos.len() as u32, ring: 0, sides: 0, n: 1, start: 0, tip: 0, welded: true });
+            removed.push(Vec::new());
+            continue;
+        }
         let defaults = GenParams::default();
         let gpar = doc.get(st.gen).map(|g| &g.params).unwrap_or(&defaults);
         let flare = if st.depth == 0 { gpar.flare } else { 0.0 };

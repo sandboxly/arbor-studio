@@ -122,6 +122,9 @@ Optional: `MACOS_BUNDLE_ID` (default `io.github.arbor-studio`) and an icon at `m
   one-bone skin (so engines that keep morph targets only on skinned meshes import them) and animations driving
   the morph weights: `Grow` plus one clip per stage. OBJ gets one file per stage; JSON the growth timing of every
   stem and leaf. Tested by importing in Godot 4 and Blender.
+* **Triangle budgets** fit a level by fewer sides and rings and fewer (larger) leaves. With **keep leaves**
+  (`set_triangle_budget` `keep_leaves`) the leaves are never thinned: the stems lose sides and rings, then the
+  finest stems are drawn without bark while their leaves stay, which is what a distant conifer's needles hide anyway.
 * **Variations**: `export_variations` (File menu too) writes several seeds of the species as `<Tree>_v01..`.
 * **JSON**: the full skeleton (stem polylines with radii, leaf positions/directions/normals/sizes) plus the
   generator settings, for custom engines.

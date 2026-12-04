@@ -1268,11 +1268,15 @@ pub struct TriangleBudget {
     /// Most leaf card area (m², one side) for LOD0 to LOD3, checked and reported (0 = no limit).
     /// Card area is what foliage costs in overdraw, which triangle counts do not show.
     pub leaf_area: [f32; 4],
+    /// Fit by the stems alone: fewer sides and rings, then the finest stems drawn without bark,
+    /// never fewer leaves. For a tree whose leaves hide its twigs (a conifer). Off: stems and
+    /// leaves are reduced together.
+    pub keep_leaves: bool,
 }
 
 impl Default for TriangleBudget {
     fn default() -> Self {
-        TriangleBudget { enabled: false, auto: true, max: 50_000, levels: [50_000, 25_000, 12_500, 6_250], fit: true, leaf_area: [0.0; 4] }
+        TriangleBudget { enabled: false, auto: true, max: 50_000, levels: [50_000, 25_000, 12_500, 6_250], fit: true, leaf_area: [0.0; 4], keep_leaves: false }
     }
 }
 
@@ -2205,6 +2209,7 @@ pub const SETTINGS_REFERENCE: &[(&str, &str, &str)] = &[
     ("budget.auto", "on/off", "On: derive the budgets from one maximum (LOD0 = maximum, LOD1 = 1/2, LOD2 = 1/4, LOD3 = 1/8). Off: set each level yourself."),
     ("budget.max", "16..5000000", "Most triangles for LOD0 when the budgets are derived from a maximum."),
     ("budget.levels", "[LOD0, LOD1, LOD2, LOD3], 0..5000000", "Most triangles per level when set per level; 0 = no limit for that level."),
+    ("budget.keep_leaves", "on/off", "On: fitting a level to its budget never takes leaves away. The stems get fewer sides and rings, then the finest stems (smallest first) are drawn without bark while their leaves stay. For trees whose leaves hide the twigs, such as conifers' needle sprays. Off: stems and leaves are reduced together."),
     ("budget.fit", "on/off", "On: a level over its budget gets fewer sides, rings and (larger) leaves until it fits; when that is not enough, fewer leaves and the finest twigs left out. Off: levels keep their usual detail and the ones over budget are reported."),
     ("budget.leaf_area", "[LOD0, LOD1, LOD2, LOD3] m², 0 = no limit", "Most leaf card area per level (one side of each card): the overdraw cost of the foliage, which the triangle count does not show. Checked and reported with the opaque part the cut-out keeps; not fitted."),
     ("growth.export", "on/off", "Exports carry the growth animation: GLB gets morph targets with a Grow clip and one clip per stage, OBJ one file per stage, JSON the growth timing of every stem and leaf."),

@@ -1625,6 +1625,9 @@ fn budget_ui(ui: &mut Ui, sh: &mut Shared) {
         ui.label("Fit");
         ui.checkbox(&mut b.fit, "Reduce detail to fit").on_hover_text(help_for("budget.fit"));
         ui.end_row();
+        ui.label("");
+        ui.checkbox(&mut b.keep_leaves, "Keep the leaves (bare twigs first)").on_hover_text(help_for("budget.keep_leaves"));
+        ui.end_row();
         ui.label("Leaf area").on_hover_text(help_for("budget.leaf_area"));
         ui.horizontal(|ui| {
             for l in 0..4 {

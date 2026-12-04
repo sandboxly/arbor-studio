@@ -368,6 +368,7 @@ pub fn tool_list() -> Vec<Value> {
             "levels": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 5000000}, "minItems": 4, "maxItems": 4, "description": "Budgets for LOD0..LOD3 (0 = no limit)"},
             "auto": {"type": "boolean", "description": "true: derive from max; false: use levels (set automatically when max or levels is given)"},
             "fit": {"type": "boolean", "description": "Reduce detail until each level fits (default true)"},
+            "keep_leaves": {"type": "boolean", "description": "Fit by the stems alone: fewer sides and rings, then the finest stems drawn without bark, never fewer leaves (for conifers, whose needles hide the twigs). Default false: stems and leaves are reduced together."},
             "leaf_area": {"type": "array", "items": {"type": "number", "minimum": 0}, "minItems": 4, "maxItems": 4, "description": "Most leaf card area in m² (one side) for LOD0..LOD3, 0 = no limit. Card area is the overdraw cost of the foliage; it is checked and reported (area_over), not fitted."}
         }), &[]),
         tool("check_triangle_budget", "Check triangle budget", "Check the current tree against its triangle budgets: for each mesh level (LOD0..LOD3, or only `lod`) the budget, the triangles it has, the triangles at its usual detail, whether detail was reduced to fit and whether it is over budget. within_budget is true when no level is over. Each level also reports its leaf card area in m² (leaf_area.card_m2, one side of each card) and the part the alpha cut-out keeps (leaf_area.opaque_m2, null when no leaf material cuts out), against the leaf area budget when one is set. Works when budgets are off too (then there is no budget to be over).", json!({
@@ -811,6 +812,9 @@ pub fn call_tool(s: &Server, name: &str, a: &Value) -> Result<Vec<Value>, String
             }
             if let Some(v) = a.get("fit").and_then(|v| v.as_bool()) {
                 b.fit = v;
+            }
+            if let Some(v) = a.get("keep_leaves").and_then(|v| v.as_bool()) {
+                b.keep_leaves = v;
             }
             if let Some(v) = a.get("leaf_area").and_then(|v| v.as_array()) {
                 let l: Vec<f32> = v.iter().filter_map(|x| x.as_f64()).map(|x| x as f32).collect();
