@@ -197,7 +197,8 @@ fn params_schema() -> Value {
                 "offset": {"type": "number", "minimum": 0, "maximum": 3},
                 "offset_variation": {"type": "number", "minimum": 0, "maximum": 3},
                 "shed": {"type": "number", "minimum": 0, "maximum": 1, "description": "Branches or leaves: 0 (default) kept for life; otherwise shed while young, gone by this growth point (see growth.shed in get_parameter_reference)"},
-                "young_size": {"type": "number", "minimum": 0.05, "maximum": 1, "description": "Leaves: size on a seedling as a share of the grown size (default 0.45; single leaves 0.8-0.9)"}
+                "young_size": {"type": "number", "minimum": 0.05, "maximum": 1, "description": "Leaves: size on a seedling as a share of the grown size (default 0.45; single leaves 0.8-0.9)"},
+                "fill": {"type": "number", "minimum": 0.25, "maximum": 4, "description": "Leaves with sync auto: share of leaves out = (share of leafing time)^fill (default 0.5, early; about 1 keeps a young crown as see-through as the grown one)"}
             }},
             "leaf_shape": {"type": "string", "enum": ["broad", "narrow", "needle", "round", "frond"]},
             "leaf_aspect": {"type": "number"}

@@ -173,6 +173,16 @@ impl Clock<'_> {
 
 impl Timing {
     pub fn new(doc: &Document, sk: &Skeleton) -> Timing {
+        Timing::with_full_leaves(doc, sk, sk.leaves.len())
+    }
+
+    /// The timing of a level that keeps only some of the tree's `full_leaves` leaves (each
+    /// enlarged to keep the level's leaf area): its leaves come out in the same SHARES as the
+    /// full tree's. The seedling's leaves are about SEEDLING_LEAVES of the full tree's; taken
+    /// as a share of the level's own count instead, 80 of a far level's 118 cards came out with
+    /// the seedling, so the young birch's LOD3 carried 383 m2 of leaves, 7.5 m tall on a 3.8 m
+    /// tree (the full tree's LOD0: 84 m2).
+    pub fn with_full_leaves(doc: &Document, sk: &Skeleton, full_leaves: usize) -> Timing {
         let n = sk.stems.len();
         let len: Vec<f32> = sk.stems.iter().map(polyline_length).collect();
         // the trunk's pace: the first trunk grows in 1 at speed 1
@@ -296,14 +306,14 @@ impl Timing {
                         while let Some(q) = sk.stems[*chain.last().unwrap()].parent {
                             chain.push(q);
                         }
-                        let up = if h < SEEDLING_LEAVES / nl.max(1) as f32 { chain.len() - 1 } else if h < EARLY_LEAVES { 1.min(chain.len() - 1) } else { 0 };
+                        let up = if h < SEEDLING_LEAVES / full_leaves.max(1) as f32 { chain.len() - 1 } else if h < EARLY_LEAVES { 1.min(chain.len() - 1) } else { 0 };
                         let s0 = start[chain[up]] + 0.02;
                         let h2 = hash01(7919 * i as u32 + 11);
                         // on a stem that is shed while young they all come out in the first half
                         // of its life, not until LEAF_END: most would never be seen
                         let shed = chain.iter().filter(|&&c| sk.stems[c].parent.is_some()).map(|&c| gs[c].0.shed).chain([g.shed]).filter(|&x| x > 0.0).fold(f32::INFINITY, f32::min);
                         let end = if shed.is_finite() { LEAF_END.min(0.5 * shed * (1.0 - WITHER)).max(s0) } else { LEAF_END };
-                        s = if up + 1 == chain.len() && chain.len() > 1 { s0 + 0.04 * h2 } else { s0 + h2 * h2 * (end - s0).max(0.0) };
+                        s = if up + 1 == chain.len() && chain.len() > 1 { s0 + 0.04 * h2 } else { s0 + fill_share(h2, g.fill) * (end - s0).max(0.0) };
                         // a young tree's OWN leaves (a generator that is shed) are all out
                         // with their shoot: a sapling is not bare while its crown fills in
                         // (out first, as a bud breaks, the shoot lengthening after)
@@ -352,6 +362,13 @@ const EARLY_LEAVES: f32 = 0.15;
 /// With Auto, about this many leaves come out with the young trunk, so even a seedling has
 /// leaves.
 const SEEDLING_LEAVES: f32 = 80.0;
+
+/// Where in its leafing time (0..1) a leaf with hash `h` comes out, so that `f^fill` of them
+/// are out by `f` (`GenGrowth::fill`). The default 0.5 is `h * h` to the bit, as before the
+/// setting existed.
+fn fill_share(h: f32, fill: f32) -> f32 {
+    if fill == 0.5 { h * h } else { h.powf(1.0 / fill) }
+}
 
 /// The growth points the animation is sampled at: an even spread plus every stage, always
 /// including 0 and 1.
@@ -604,7 +621,7 @@ impl Grower {
     pub fn new(doc: &Document, sk: &Skeleton, m: &Mesh, timing: &Timing) -> Grower {
         let mut timing = timing.clone();
         if timing.stem_start.len() != sk.stems.len() || timing.leaf_start.len() != sk.leaves.len() {
-            let own = Timing::new(doc, sk);
+            let own = Timing::with_full_leaves(doc, sk, timing.leaf_start.len());
             if timing.stem_start.len() != sk.stems.len() {
                 timing = own;
             } else {
@@ -1313,6 +1330,32 @@ mod tests {
             assert!(ls.windows(2).all(|w| w[0] <= w[1]), "{name} {ls:?}");
             assert!(ls[0] == 0 && ls[3] > 0 && ls[3] < m.leaf_first.len(), "{name} {ls:?}");
         }
+    }
+
+    /// `fill` above the default brings a young crown's leaves out later (the young tree's crown
+    /// as see-through as the grown one), leaves the grown tree as it was, and a level with fewer
+    /// leaves brings out its seedling's share of the full tree's, not SEEDLING_LEAVES of its own.
+    #[test]
+    fn fill_thins_a_young_crown_and_levels_share_it() {
+        let mut doc = preset("Birch").unwrap();
+        let sk = grow(&doc, 0);
+        let out_by = |t: &Timing, g: f32| t.leaf_start.iter().zip(&t.leaf_time).filter(|(s, d)| **s + **d <= g).count();
+        let before = Timing::new(&doc, &sk);
+        for g in doc.generators.iter_mut().filter(|g| g.kind == GenKind::Leaves) {
+            g.params.growth.fill = 1.0;
+        }
+        let after = Timing::new(&doc, &sk);
+        let (b, a) = (out_by(&before, 0.22), out_by(&after, 0.22));
+        assert!(a * 2 < b, "young crown: {a} leaves out with fill 1.0 against {b}");
+        assert_eq!(out_by(&after, 1.0), sk.leaves.len());
+        assert_eq!(before.stem_start, after.stem_start, "stems are not leaves");
+        // a level of a tenth of the leaves: about a tenth of the seedling's
+        let full = sk.leaves.len();
+        let mut few = sk.clone();
+        few.leaves.truncate(full / 10);
+        let level = Timing::with_full_leaves(&doc, &few, full);
+        let own = Timing::new(&doc, &few);
+        assert!(out_by(&level, 0.02) < out_by(&own, 0.02) || out_by(&own, 0.02) == 0, "{} vs {}", out_by(&level, 0.02), out_by(&own, 0.02));
     }
 
     #[test]
