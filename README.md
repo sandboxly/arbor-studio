@@ -173,6 +173,15 @@ Normal maps light the bark in the viewport (per pixel); `normal_strength` scales
 The viewport has lighting switches (Unlit, Morning, Noon, Evening, Night) in its top-left corner; agents
 use `set_view` `lighting`, and `render_preview` follows the window's choice or its own `lighting`.
 
+**Game view** (the `langsommar` feature, on by default): the **Game** switch beside them draws the viewport with
+Langsommar's own renderer, the game's `ls_render` crate (its `modelpreview`), in this process on a GPU device of
+its own: the game's sky, sun at the hour on the slider, cascaded shadows, ambient occlusion, antialiasing and colour
+grade, the tree on a patch of ground, one part per material wearing its maps (a Material Studio material's whole
+bake). Agents use `set_view` `game_view` and `game_hour`; `capture_window` shows it. Not drawn yet: the per-vertex
+colour (branch shading, leaf variation), leaves' backlight and wind. It needs the game's checkout at
+`../gamedev/langsommar` (`src/gamepreview.rs`); `cargo build --release --no-default-features --features
+material-studio` builds without it.
+
 ## Roots, forces, pruning and billboards
 
 * **Roots** (generator kind `roots`, on a trunk): roots spread from the trunk base, sunk in by `buried`, and

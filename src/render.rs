@@ -170,6 +170,11 @@ pub struct ViewState {
     pub growth: f32,
     /// Play the growth in the viewport.
     pub growth_playing: bool,
+    /// Draw the viewport with Langsommar's renderer (gamepreview.rs; builds with the
+    /// `langsommar` feature) at `game_hour`.
+    pub game_view: bool,
+    /// The hour of the game's clear midsummer day the Game view is lit at (0..24).
+    pub game_hour: f32,
 }
 
 impl Default for ViewState {
@@ -188,6 +193,8 @@ impl Default for ViewState {
             show_collision: false,
             growth: 1.0,
             growth_playing: false,
+            game_view: false,
+            game_hour: 14.0,
         }
     }
 }

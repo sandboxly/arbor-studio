@@ -56,6 +56,11 @@ pub struct ArborApp {
     frames: u32,
     /// When the linked Material Studio documents are next looked at (seconds since start).
     ms_next_poll: f32,
+    /// Counts the shown mesh's rebuilds (the Game view sends a mesh when it moves).
+    mesh_version: u64,
+    /// The viewport's Game view: Langsommar's renderer (made when first switched on).
+    #[cfg(feature = "langsommar")]
+    game: Option<crate::gamepreview::GamePreview>,
     cli_shot: Option<PathBuf>,
     shot_in_flight: bool,
     show_connect: bool,
@@ -160,6 +165,9 @@ impl ArborApp {
             time: 0.0,
             frames: 0,
             ms_next_poll: 0.0,
+            mesh_version: 0,
+            #[cfg(feature = "langsommar")]
+            game: None,
             cli_shot,
             shot_in_flight: false,
             show_connect: false,
@@ -211,6 +219,7 @@ impl ArborApp {
             self.stats = self.mesh.stats(&self.skeleton);
             self.fit = lm.fit;
             self.built = Some((sh.doc.clone(), lod));
+            self.mesh_version += 1;
             self.grower = None;
             self.young = None;
             self.grown = None;
@@ -924,6 +933,10 @@ impl eframe::App for ArborApp {
             };
             let args = render::DrawArgs { doc: &sh.doc, mesh: shown_mesh, skeleton: shown_sk, view: &view, selected: shown, time: self.time, textures: &self.mat_textures, normals: &self.mat_normals, selected_stem: if sh.view.node_mode { sh.selected_node.and_then(|k| shown_sk.stems.iter().position(|s| s.key == k)).map(|i| i as u32) } else { None }, gpu: if self.has_gl { Some(&self.gpu) } else { None } };
             self.pick = render::draw(&painter, rect, &args);
+            #[cfg(feature = "langsommar")]
+            let game_status = draw_game_view(&mut self.game, self.mesh_version, &ctx, &painter, rect, &sh, shown_mesh, growing);
+            #[cfg(not(feature = "langsommar"))]
+            let game_status: Option<(String, bool)> = None;
             let info = format!(
                 "Perspective · {} · LOD{}{}",
                 sh.view.mode.label(),
@@ -931,11 +944,29 @@ impl eframe::App for ArborApp {
                 if sh.view.wind_playing { " · Wind" } else { "" }
             ) + &growth_label(&sh.doc.growth, sh.view.growth);
             painter.text(rect.left_top() + egui::vec2(12.0, 10.0), egui::Align2::LEFT_TOP, info, egui::FontId::proportional(12.5), Color32::from_gray(230));
+            if let Some((text, error)) = &game_status {
+                painter.text(rect.left_bottom() + egui::vec2(12.0, -10.0), egui::Align2::LEFT_BOTTOM, text, egui::FontId::proportional(11.0), if *error { Color32::from_rgb(236, 150, 110) } else { Color32::from_gray(215) });
+            }
             // lighting switches, under the view label
-            let light_rect = egui::Rect::from_min_size(rect.left_top() + egui::vec2(8.0, 30.0), egui::vec2(380.0, 22.0));
+            let light_rect = egui::Rect::from_min_size(rect.left_top() + egui::vec2(8.0, 30.0), egui::vec2(640.0, 22.0));
             ui.scope_builder(egui::UiBuilder::new().max_rect(light_rect), |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
+                    if cfg!(feature = "langsommar") {
+                        let on = sh.view.game_view;
+                        let text = RichText::new("Game").size(11.5).color(if on { Color32::WHITE } else { Color32::from_gray(215) });
+                        let b = egui::Button::new(text).fill(if on { Color32::from_rgb(68, 128, 52) } else { Color32::from_black_alpha(110) }).corner_radius(3).min_size(egui::vec2(0.0, 20.0));
+                        if ui.add(b).on_hover_text("Draw the tree with Langsommar's renderer: the game's sky, sun, shadows, ambient occlusion and grade").clicked() {
+                            sh.view.game_view = !on;
+                        }
+                        if on {
+                            ui.add_space(4.0);
+                            ui.add(egui::Slider::new(&mut sh.view.game_hour, 0.0..=24.0).step_by(0.25).custom_formatter(|h, _| format!("{:02}:{:02}", h as u32 % 24, ((h.fract()) * 60.0).round() as u32)))
+                                .on_hover_text("The hour of the game's clear midsummer day");
+                            return;
+                        }
+                        ui.add_space(6.0);
+                    }
                     for l in render::Lighting::ALL {
                         let on = sh.view.lighting == l;
                         let text = RichText::new(l.label()).size(11.5).color(if on { Color32::WHITE } else { Color32::from_gray(215) });
@@ -1706,6 +1737,31 @@ fn force_open(name: &str) -> Option<bool> {
     let i = v.iter().position(|n| n == name)?;
     v.remove(i);
     Some(true)
+}
+
+/// The Game view (gamepreview.rs) over the viewport, when it is on: brings the renderer up to
+/// date and paints its latest frame over the viewport's own drawing (which still answers
+/// picking). Returns the status line to show.
+#[cfg(feature = "langsommar")]
+#[allow(clippy::too_many_arguments)]
+fn draw_game_view(game: &mut Option<crate::gamepreview::GamePreview>, mesh_version: u64, ctx: &egui::Context, painter: &egui::Painter, rect: egui::Rect, sh: &Shared, mesh: &Mesh, growing: bool) -> Option<(String, bool)> {
+    if !sh.view.game_view || sh.view.lod >= crate::billboard::BILLBOARD_LOD {
+        return None;
+    }
+    let game = game.get_or_insert_with(|| {
+        let c = ctx.clone();
+        crate::gamepreview::GamePreview::new(move || c.request_repaint())
+    });
+    let ppp = ctx.pixels_per_point();
+    let size = ((rect.width() * ppp).round().max(16.0) as u32, (rect.height() * ppp).round().max(16.0) as u32);
+    // a growing tree's mesh changes every frame: its growth is its version
+    let version = if growing { mesh_version.wrapping_mul(1 << 20) ^ (sh.view.growth.to_bits() as u64) } else { mesh_version };
+    game.sync(&sh.doc, mesh, version, sh.view.show_leaves, &sh.view.camera, sh.view.game_hour, size);
+    if let Some(t) = game.texture(ctx) {
+        painter.image(t, rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+    }
+    let (status, error) = game.status();
+    Some((if error { status } else { format!("{status} · leaves without backlight, no vertex colour, no wind yet") }, error))
 }
 
 /// A file's version for a cache key: its modification time (ns), 0 when unreadable.

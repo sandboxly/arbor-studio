@@ -16,6 +16,8 @@ mod collision;
 mod crown;
 mod docshots;
 mod export;
+#[cfg(feature = "langsommar")]
+mod gamepreview;
 mod gpu;
 mod grow;
 mod growth;

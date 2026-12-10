@@ -28,10 +28,15 @@ rfd = "0.17"
 # the game's renderer.
 ms-graph = { path = "../material-studio/crates/ms-graph", optional = true }
 ms-engine = { path = "../material-studio/crates/ms-engine", optional = true }
+# Langsommar's renderer (gamepreview.rs, the viewport's Game view): the game's ls_render crate on a
+# wgpu device of its own, a path dependency on the game's checkout (~/dev/src/gamedev/langsommar),
+# as Material Studio's preview takes it. No world, audio or UI crates come with it.
+ls_render = { path = "../gamedev/langsommar/engine/crates/ls_render", optional = true }
 
 [features]
-default = ["material-studio"]
+default = ["material-studio", "langsommar"]
 material-studio = ["dep:ms-graph", "dep:ms-engine"]
+langsommar = ["dep:ls_render"]
 
 [target.'cfg(windows)'.build-dependencies]
 # the program icon inside arbor_studio.exe

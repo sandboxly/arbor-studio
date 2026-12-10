@@ -280,7 +280,9 @@ pub fn tool_list() -> Vec<Value> {
             "show_helpers": {"type": "boolean", "description": "Draw forces and the pruning volume"},
             "show_collision": {"type": "boolean", "description": "Draw the collision capsules"},
             "highlight_selection": {"type": "boolean", "description": "Tint the selected generator in the viewport"},
-            "lighting": {"type": "string", "enum": ["unlit", "morning", "noon", "evening", "night"], "description": "Viewport lighting preset (also used by render_preview)"}
+            "lighting": {"type": "string", "enum": ["unlit", "morning", "noon", "evening", "night"], "description": "Viewport lighting preset (also used by render_preview)"},
+            "game_view": {"type": "boolean", "description": "Draw the window's viewport with Langsommar's renderer (the game's sky, sun, shadows, GTAO, TAA and grade); capture_window shows it"},
+            "game_hour": {"type": "number", "minimum": 0, "maximum": 24, "description": "The hour of the game's clear midsummer day the game view is lit at"}
         }), &[]),
         tool("get_stats", "Statistics", "Stem, leaf, vertex and triangle counts plus height and crown width, for one LOD level or all; LOD0..3 also give the leaf card area in m² (leaf_area.card_m2, one side) and the part the alpha cut-out keeps (leaf_area.opaque_m2).", json!({"lod": {"type": "integer", "minimum": 0, "maximum": 4}, "all_lods": {"type": "boolean"}}), &[]),
         tool("render_preview", "Render preview", "Render the tree to a PNG image (works even when the window is hidden). The tree is fitted in view from the window's yaw/pitch unless use_window_camera is true; yaw/pitch/distance override.", json!({
@@ -1141,6 +1143,12 @@ pub fn call_tool(s: &Server, name: &str, a: &Value) -> Result<Vec<Value>, String
             }
             if let Some(b) = a.get("show_helpers").and_then(|v| v.as_bool()) {
                 v.show_helpers = b;
+            }
+            if let Some(b) = a.get("game_view").and_then(|v| v.as_bool()) {
+                v.game_view = b;
+            }
+            if let Some(h) = arg_f32(a, "game_hour") {
+                v.game_hour = h.clamp(0.0, 24.0);
             }
             if let Some(b) = a.get("show_collision").and_then(|v| v.as_bool()) {
                 v.show_collision = b;
