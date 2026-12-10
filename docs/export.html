@@ -54,7 +54,7 @@
 <p>A vertex shader can move each vertex by these weights with the wind direction and strength. The wind settings of the tree are stored in the file's <code>extras</code>. Welded branch joints blend their weights into the parent, so the joint does not tear when the tree moves.</p>
 
 <h3>Vertex colours</h3>
-<p>GLB exports contain a vertex colour (<code>COLOR_0</code>) with the material colour, the per-leaf colour variation, the autumn colours and the baked ambient occlusion. Multiply it with the colour texture in your material to get the look of the viewport.</p>
+<p>GLB exports contain a vertex colour (<code>COLOR_0</code>) with the material colour, the per-leaf colour variation, the autumn colours and the baked ambient occlusion. Multiply it with the colour texture in your material to get the look of the viewport. It is stored in linear light, as glTF requires: the colours you pick are sRGB and are decoded on export, so multiplying the (sRGB-decoded) texture by <code>COLOR_0</code> in linear light gives what the viewport shows. The material's <code>extras.color</code> is linear too.</p>
 <p>They also contain <code>_CROWN_DEPTH</code>, one float per vertex: 0 on the crown's outer shell and 1 at its core (leaves only; bark is 0). Use it to darken the ambient light inside the crown. With <em>Crown normals</em> above 0, the leaf normals point out of the crown, and growth morph targets carry <code>NORMAL</code> and <code>_CROWN_DEPTH</code> deltas.</p>
 
 <h2 id="growth">Growth animation</h2>

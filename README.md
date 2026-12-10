@@ -107,7 +107,10 @@ Optional: `MACOS_BUNDLE_ID` (default `io.github.arbor-studio`) and an icon at `m
   apparent thickness, and the leaves are an even subset of the full set, enlarged around their own centres
   so the crown keeps its outline and leaf area.
 * GLB wind data: `TEXCOORD_1` (UV2) x = branch sway weight (0 at ground → 1 at tips), y = leaf flutter weight.
-  `COLOR_0` holds the albedo colour times baked ambient occlusion (`ao_strength`).
+  `COLOR_0` holds the albedo colour times baked ambient occlusion (`ao_strength`), in LINEAR light as glTF
+  requires: the picked (sRGB) colour, shading and AO are decoded on export, so an engine that multiplies its
+  sRGB-decoded texture by it in linear light matches the viewport (until 2026-12-10 it held the sRGB values as they
+  were, and tints came out far too pale in engines).
 * **Crown lighting** (`crown_normals`, `crown_lobes`): leaf normals blended toward "out of the crown", the
   whole crown's ellipsoid (lobes 0) or each lobe of a smoothed leaf-density field (lobes 1). The light then
   gathers into a lit and a shaded side instead of breaking up per leaf. GLB also gets `_CROWN_DEPTH` (float,

@@ -80,6 +80,17 @@ fn level_name(name: &str, level: u32, with_lods: bool) -> String {
     }
 }
 
+/// sRGB (display) value 0..1 to linear light, the standard piecewise curve.
+pub fn srgb_to_linear(v: f32) -> f32 {
+    let v = v.clamp(0.0, 1.0);
+    if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+}
+
+/// An RGB display colour to linear light (what glTF's COLOR_0 and colour factors hold).
+pub fn srgb_to_linear3(c: [f32; 3]) -> [f32; 3] {
+    c.map(srgb_to_linear)
+}
+
 /// The document to export with or without the ambient occlusion baked into the vertex colours
 /// (COLOR_0). Without it, COLOR_0 is only the materials' colours, the branch shading and each
 /// leaf's variation: what an engine with its own AO multiplies its base colour by.
@@ -625,7 +636,7 @@ fn write_glb(doc: &Document, name: &str, path: &Path, meshes: &[(u32, &Mesh)], w
     let mut materials = vec![];
     for s in &slots {
         let mut pbr = json!({"baseColorFactor": [1.0, 1.0, 1.0, 1.0], "metallicFactor": 0.0, "roughnessFactor": s.roughness});
-        let mut mat = json!({"name": s.name, "doubleSided": s.double_sided, "extras": {"color": s.color}});
+        let mut mat = json!({"name": s.name, "doubleSided": s.double_sided, "extras": {"color": srgb_to_linear3(s.color)}});
         if let Some(t) = &s.texture {
             pbr["baseColorTexture"] = json!({"index": texture_for(t, false, &mut bin, &mut views)?});
         }
@@ -677,7 +688,11 @@ fn write_glb(doc: &Document, name: &str, path: &Path, meshes: &[(u32, &Mesh)], w
         let wv = push_view(&mut bin, &mut views, &f32s(m.wind.iter().flat_map(|t| [t[0], t[1]])), Some(34962));
         accessors.push(json!({"bufferView": wv, "componentType": 5126, "count": n, "type": "VEC2"}));
         let wind_acc = accessors.len() - 1;
-        let cv = push_view(&mut bin, &mut views, &f32s(m.col.iter().flat_map(|c| [c[0], c[1], c[2]])), Some(34962));
+        // COLOR_0 is LINEAR in glTF. The mesh's colours are display (sRGB) values: the picker's
+        // bytes / 255 times the branch shading, the leaf variation and the baked AO, multiplied
+        // in display space as the viewport does. Decoded here, an engine that multiplies the
+        // (sRGB-decoded) texture by COLOR_0 in linear light shows what the viewport shows.
+        let cv = push_view(&mut bin, &mut views, &f32s(m.col.iter().flat_map(|c| srgb_to_linear3(*c))), Some(34962));
         accessors.push(json!({"bufferView": cv, "componentType": 5126, "count": n, "type": "VEC3"}));
         let col_acc = accessors.len() - 1;
         // the crown's depth (crate::crown): 0 on the outer shell .. 1 at the core
@@ -909,7 +924,7 @@ fn write_glb(doc: &Document, name: &str, path: &Path, meshes: &[(u32, &Mesh)], w
         "extras": {
             "wind": doc.settings.wind,
             "wind_attribute": "TEXCOORD_1: x = branch sway weight, y = leaf flutter weight",
-            "color_attribute": if doc.settings.ao_strength > 0.0 { "COLOR_0: material colour/tint with branch shading, per-leaf variation and baked ambient occlusion; multiplies the base colour texture" } else { "COLOR_0: material colour/tint with branch shading and per-leaf variation (no ambient occlusion baked); multiplies the base colour texture" },
+            "color_attribute": if doc.settings.ao_strength > 0.0 { "COLOR_0 (linear light): material colour/tint with branch shading, per-leaf variation and baked ambient occlusion; multiplies the base colour texture" } else { "COLOR_0 (linear light): material colour/tint with branch shading and per-leaf variation (no ambient occlusion baked); multiplies the base colour texture" },
             "crown": {"normals": doc.settings.crown_normals, "lobes": doc.settings.crown_lobes},
             "crown_attribute": "_CROWN_DEPTH (float, every vertex): how deep the vertex sits in the crown's leaf mass, 0 on the outer shell .. 1 at the core (never 1 in a crown thinner than 2 m). Not in COLOR_0: darken the sky's (ambient) light on the leaves by it, not the albedo or the direct sun. With crown normals (extras.crown.normals > 0) the leaf normals are bent out of the crown by that share; morph targets carry NORMAL and _CROWN_DEPTH deltas so each growth keyframe is lit by its own crown.",
             "normal_maps": "glTF normal maps are OpenGL style (green = up). Materials whose source map was DirectX style have normal_flip_green: true in their extras; those maps were flipped on export.",
@@ -961,4 +976,63 @@ fn write_glb(doc: &Document, name: &str, path: &Path, meshes: &[(u32, &Mesh)], w
     out.extend_from_slice(b"BIN\0");
     out.extend_from_slice(&bin);
     std::fs::write(path, out).map_err(|e| format!("cannot write {}: {e}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Material;
+
+    #[test]
+    fn colours_decode_srgb_to_linear() {
+        // white and black stay; the picker's mid-grey 128 is 0.2159 in linear light
+        assert_eq!(srgb_to_linear(1.0), 1.0);
+        assert_eq!(srgb_to_linear(0.0), 0.0);
+        assert!((srgb_to_linear(128.0 / 255.0) - 0.2159).abs() < 1e-4);
+        // the birch twig's [110, 78, 66]
+        let c = srgb_to_linear3([110.0 / 255.0, 78.0 / 255.0, 66.0 / 255.0]);
+        for (got, want) in c.iter().zip([0.1559, 0.0762, 0.0545]) {
+            assert!((got - want).abs() < 1e-4, "{got} vs {want}");
+        }
+        // the linear segment near black, and out-of-range values clamp
+        assert!((srgb_to_linear(0.02) - 0.02 / 12.92).abs() < 1e-7);
+        assert_eq!(srgb_to_linear(1.5), 1.0);
+    }
+
+    #[test]
+    fn glb_colour_0_is_linear() {
+        // every generator in the birch twig's [110, 78, 66], no leaf variation: the exported
+        // COLOR_0's brightest vertex (a trunk vertex, no branch shading) must be the colour
+        // decoded to linear (0.156, 0.076, 0.055), never the picker's bytes / 255 (0.431, ...)
+        let mut doc = Document::default();
+        let id = doc.add_material(Material { color: [110, 78, 66], ..Material::default() });
+        for g in &mut doc.generators {
+            g.material = Some(id);
+        }
+        doc.settings.leaf_color_variation = 0.0;
+        doc.settings.ao_strength = 0.0;
+        let path = std::env::temp_dir().join(format!("arbor_colour_test_{}.glb", std::process::id()));
+        export(&doc, &path, Format::Glb, false, false, false).unwrap();
+        let b = std::fs::read(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let jl = u32::from_le_bytes(b[12..16].try_into().unwrap()) as usize;
+        let j: serde_json::Value = serde_json::from_slice(&b[20..20 + jl]).unwrap();
+        let bin = &b[28 + jl..];
+        let acc = j["meshes"][0]["primitives"][0]["attributes"]["COLOR_0"].as_u64().unwrap() as usize;
+        let a = &j["accessors"][acc];
+        let v = &j["bufferViews"][a["bufferView"].as_u64().unwrap() as usize];
+        let off = v["byteOffset"].as_u64().unwrap_or(0) as usize;
+        let n = a["count"].as_u64().unwrap() as usize;
+        let mut max = [0.0f32; 3];
+        for i in 0..n * 3 {
+            let o = off + i * 4;
+            let f = f32::from_le_bytes(bin[o..o + 4].try_into().unwrap());
+            max[i % 3] = max[i % 3].max(f);
+        }
+        for (got, want) in max.iter().zip([0.1559, 0.0762, 0.0545]) {
+            assert!((got - want).abs() < 2e-3, "COLOR_0 max {max:?}, want the decoded colour");
+        }
+        let extras = &j["materials"][0]["extras"]["color"];
+        assert!((extras[0].as_f64().unwrap() - 0.1559).abs() < 1e-3, "extras.color {extras}");
+    }
 }
