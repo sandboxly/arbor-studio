@@ -571,8 +571,30 @@ fn png_bytes(img: &image::RgbaImage) -> Result<Vec<u8>, String> {
     Ok(out.into_inner())
 }
 
+/// Bakes every stale Material Studio document of the open tree (msbake.rs; without holding the
+/// lock, so the window keeps drawing) and points its materials at the bakes. The errors, if any.
+fn bake_linked(s: &Server) -> Vec<String> {
+    let mut doc = s.shared.lock().unwrap().doc.clone();
+    if crate::msbake::links(&doc).is_empty() {
+        return vec![];
+    }
+    let errors = crate::msbake::ensure(&mut doc);
+    let mut sh = s.shared.lock().unwrap();
+    if crate::msbake::apply(&mut sh.doc) {
+        crate::msbake::apply(&mut sh.committed);
+    }
+    errors
+}
+
 pub fn call_tool(s: &Server, name: &str, a: &Value) -> Result<Vec<Value>, String> {
     let lock = || s.shared.lock().unwrap();
+    // Renders and exports wear the documents as they are now (a bake is skipped when current).
+    if matches!(name, "render_preview" | "export_tree" | "export_variations" | "capture_window" | "save_project") {
+        let errors = bake_linked(s);
+        if !errors.is_empty() {
+            return Err(format!("Material Studio: {}", errors.join("; ")));
+        }
+    }
     match name {
         "get_tree" => {
             let (mut v, doc, lod) = {
@@ -920,6 +942,7 @@ pub fn call_tool(s: &Server, name: &str, a: &Value) -> Result<Vec<Value>, String
         "add_material" => {
             let mut m = Material { name: arg_str(a, "name").unwrap_or("Material").to_string(), ..Default::default() };
             apply_material_patch(&mut m, a)?;
+            bake_patch(&mut m)?;
             let mut sh = lock();
             let mut doc = sh.doc.clone();
             let id = doc.add_material(m);
@@ -936,10 +959,13 @@ pub fn call_tool(s: &Server, name: &str, a: &Value) -> Result<Vec<Value>, String
         }
         "update_material" => {
             let id = arg_u32(a, "id").ok_or("id is required")?;
+            // patched and baked without holding the lock: a bake can take seconds
+            let mut m = lock().doc.material(id).ok_or_else(|| format!("no material with id {id}"))?.clone();
+            apply_material_patch(&mut m, a)?;
+            bake_patch(&mut m)?;
             let mut sh = lock();
             let mut doc = sh.doc.clone();
-            let m = doc.material_mut(id).ok_or_else(|| format!("no material with id {id}"))?;
-            apply_material_patch(m, a)?;
+            *doc.material_mut(id).ok_or_else(|| format!("no material with id {id}"))? = m;
             sh.doc = doc;
             sh.commit();
             let v = material_json(&sh.doc, sh.doc.material(id).unwrap());
@@ -1434,6 +1460,10 @@ fn material_schema(adding: bool) -> Value {
         "tiling": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "Bark texture repeats [around, along] a stem"},
         "keep_proportions": {"type": "boolean", "description": "Take the along repeats from the image's shape (tiling[0] x width / height)"},
         "alpha_cutout": {"type": "boolean", "description": "Transparent texture pixels become holes (leaf cards)"},
+        "material_studio": {"type": ["object", "null"], "properties": {
+            "document": {"type": "string", "description": "Absolute path of a Material Studio document (.msgraph)"},
+            "resolution": {"type": ["integer", "null"], "description": "Bake size in pixels, a power of two 16..8192 (null = the document's own)"}
+        }, "required": ["document"], "description": "Use a Material Studio document for this material: Arbor bakes its maps (albedo with opacity as alpha, normal, roughness, metallic, ao, subsurface, ...) and bakes them again whenever the document is saved. texture, normal_map and alpha_cutout then come from the document. null unlinks (the last bake stays as plain textures)."},
         "double_sided": {"type": "boolean"},
         "atlas": {"type": "array", "maxItems": 64, "items": {"type": "object", "properties": {
             "rect": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "[left, top, width, height] of one leaf picture, origin at the image's top left"},
@@ -1450,10 +1480,31 @@ fn material_schema(adding: bool) -> Value {
     props
 }
 
+/// Bakes a material's Material Studio document if its bake is stale, and points the material
+/// at the bake (msbake.rs).
+fn bake_patch(m: &mut Material) -> Result<(), String> {
+    let Some(link) = m.material_studio.clone() else { return Ok(()) };
+    if !crate::msbake::is_current(&link) {
+        crate::msbake::bake(&link).map_err(|e| format!("Material Studio document {}: {e}", link.document))?;
+    }
+    let mut one = Document { materials: vec![m.clone()], ..Default::default() };
+    crate::msbake::apply(&mut one);
+    *m = one.materials.remove(0);
+    Ok(())
+}
+
 fn material_json(doc: &Document, m: &Material) -> Value {
     let users: Vec<Value> = doc.material_users(m.id).iter().map(|g| json!({"id": g.id, "name": g.name})).collect();
     let mut v = serde_json::to_value(m).unwrap();
     v["used_by"] = json!(users);
+    if let Some(link) = &m.material_studio {
+        v["material_studio_bake"] = match crate::msbake::manifest(link) {
+            Some(b) => json!({"current": crate::msbake::is_current(link), "resolution": b.resolution, "name": b.name, "opacity": b.opacity,
+                "maps": b.maps.keys().map(|c| (c.clone(), json!(b.path(link, c).map(|p| p.display().to_string())))).collect::<Map<String, Value>>(),
+                "error": crate::msbake::last_error(link)}),
+            None => json!({"current": false, "error": crate::msbake::last_error(link)}),
+        };
+    }
     if !m.atlas.is_empty() {
         // the same pictures in pixels of the texture file, as add/update_material take them
         if let Some((w, h)) = m.texture.as_deref().and_then(|t| crate::textures::check(t).ok()) {
@@ -1517,6 +1568,35 @@ fn apply_material_patch(m: &mut Material, a: &Value) -> Result<(), String> {
         }
     }
     merge_into(m, &Value::Object(patch), "material")?;
+    if let Some(v) = a.get("material_studio") {
+        if v.is_null() {
+            m.material_studio = None;
+        } else {
+            let doc = v.get("document").and_then(|d| d.as_str()).ok_or("material_studio needs document (an absolute path)")?;
+            let p = expand(doc);
+            if !p.is_absolute() {
+                return Err("material_studio document must be an absolute path".into());
+            }
+            if !p.is_file() {
+                return Err(format!("no Material Studio document at {}", p.display()));
+            }
+            let resolution = match v.get("resolution") {
+                None | Some(Value::Null) => None,
+                Some(r) => {
+                    let r = r.as_u64().ok_or("material_studio resolution must be an integer or null")? as u32;
+                    if !(16..=8192).contains(&r) || !r.is_power_of_two() {
+                        return Err("material_studio resolution must be a power of two from 16 to 8192".into());
+                    }
+                    Some(r)
+                }
+            };
+            m.material_studio = Some(crate::model::MaterialStudioLink { document: p.display().to_string(), resolution });
+            if a.get("color").is_none() {
+                // the document's albedo carries its colour: shown unchanged unless a tint is given
+                m.color = [255, 255, 255];
+            }
+        }
+    }
     if let Some(v) = a.get("atlas") {
         let arr = v.as_array().ok_or("atlas must be an array")?;
         if arr.len() > MAX_ATLAS_CELLS {

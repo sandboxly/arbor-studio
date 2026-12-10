@@ -319,6 +319,9 @@ struct Slot {
     roughness: f32,
     cutout: bool,
     double_sided: bool,
+    /// The material's Material Studio document and its bake (msbake.rs): its other maps
+    /// (ORM, emission, subsurface, height) and its provenance go into the export too.
+    ms: Option<(crate::model::MaterialStudioLink, crate::msbake::Baked)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -419,6 +422,7 @@ fn slots(doc: &Document, meshes: &[&Mesh], bb_texture: Option<&str>, baked: &[cr
                 roughness: 0.95,
                 cutout: false,
                 double_sided: false,
+                ms: None,
             },
             SlotKey::DefaultLeaves => Slot {
                 key,
@@ -431,6 +435,7 @@ fn slots(doc: &Document, meshes: &[&Mesh], bb_texture: Option<&str>, baked: &[cr
                 roughness: 0.8,
                 cutout: false,
                 double_sided: true,
+                ms: None,
             },
             SlotKey::Billboard => Slot {
                 key,
@@ -444,6 +449,7 @@ fn slots(doc: &Document, meshes: &[&Mesh], bb_texture: Option<&str>, baked: &[cr
                 cutout: true,
                 // each card has separate front and back faces, so it must stay single-sided
                 double_sided: false,
+                ms: None,
             },
             SlotKey::Mat(id) => {
                 let m = doc.material(id).unwrap();
@@ -458,6 +464,7 @@ fn slots(doc: &Document, meshes: &[&Mesh], bb_texture: Option<&str>, baked: &[cr
                     roughness: m.roughness,
                     cutout: m.alpha_cutout,
                     double_sided: m.double_sided || on_leaves.contains(&id),
+                    ms: m.material_studio.clone().and_then(|l| crate::msbake::manifest(&l).map(|b| (l, b))),
                 }
             }
             SlotKey::Baked(id) => {
@@ -474,6 +481,7 @@ fn slots(doc: &Document, meshes: &[&Mesh], bb_texture: Option<&str>, baked: &[cr
                     roughness: b.roughness,
                     cutout: false,
                     double_sided: false,
+                    ms: None,
                 }
             }
         };
@@ -567,6 +575,15 @@ fn write_obj(doc: &Document, name: &str, path: &Path, meshes: &[(u32, Mesh, crat
             }
             mtl += &format!("norm {f}\nmap_Bump {f}\n");
         }
+        if let Some((l, b)) = &s.ms {
+            // The PBR extension of MTL for the Material Studio document's data maps.
+            mtl += &format!("# Material Studio document: {}\n", l.document);
+            for (key, ch) in [("map_Pr", "roughness"), ("map_Pm", "metallic"), ("map_Ke", "emission"), ("map_ao", "ao")] {
+                if let Some(p) = b.path(l, ch) {
+                    mtl += &format!("{key} {}\n", copy(&p.display().to_string())?);
+                }
+            }
+        }
     }
     std::fs::write(&mtl_path, mtl).map_err(|e| format!("cannot write {}: {e}", mtl_path.display()))?;
     Ok(files)
@@ -655,6 +672,34 @@ fn write_glb(doc: &Document, name: &str, path: &Path, meshes: &[(u32, &Mesh)], w
         if s.cutout {
             mat["alphaMode"] = json!("MASK");
             mat["alphaCutoff"] = json!(0.5);
+        }
+        if let Some((l, b)) = &s.ms {
+            // The Material Studio document's other maps in glTF's own slots (ORM: occlusion R,
+            // roughness G, metallic B), and those glTF has none for (subsurface, height) as
+            // texture indices in extras, with the document that made them: a reader (the game's
+            // arbor_export.py) takes every map of the material from one source.
+            let mut ms = json!({"document": l.document, "name": b.name, "resolution": b.resolution, "opacity": b.opacity,
+                "channels": b.maps.keys().collect::<Vec<_>>()});
+            if let Some(orm) = b.orm_path(l) {
+                let t = texture_for(&orm.display().to_string(), false, &mut bin, &mut views)?;
+                pbr["metallicRoughnessTexture"] = json!({"index": t});
+                pbr["roughnessFactor"] = json!(if b.maps.contains_key("roughness") { 1.0 } else { s.roughness });
+                pbr["metallicFactor"] = json!(if b.maps.contains_key("metallic") { 1.0 } else { 0.0 });
+                if b.maps.contains_key("ao") {
+                    mat["occlusionTexture"] = json!({"index": t});
+                }
+                ms["orm_texture"] = json!(t);
+            }
+            if let Some(e) = b.path(l, "emission") {
+                mat["emissiveTexture"] = json!({"index": texture_for(&e.display().to_string(), false, &mut bin, &mut views)?});
+                mat["emissiveFactor"] = json!([1.0, 1.0, 1.0]);
+            }
+            for ch in ["subsurface", "height"] {
+                if let Some(p) = b.path(l, ch) {
+                    ms[format!("{ch}_texture")] = json!(texture_for(&p.display().to_string(), false, &mut bin, &mut views)?);
+                }
+            }
+            mat["extras"]["material_studio"] = ms;
         }
         mat["pbrMetallicRoughness"] = pbr;
         materials.push(mat);

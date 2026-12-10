@@ -142,6 +142,20 @@ For leaf textures with transparency, use leaf shape "card" and turn on cut-out. 
 pixels of the texture, each with a pivot and a weight) makes every card show one leaf picture, picked at random,
 with the picture's proportions and hanging from its pivot.
 
+**Material Studio documents.** A material can instead be a [Material Studio](../material-studio) document
+(`.msgraph`): **Use a document…** in the material's panel, or `material_studio: {document, resolution}` in
+`add_material`/`update_material` (null unlinks). Arbor bakes the document itself with Material Studio's own crates
+(`ms-graph`, `ms-engine`: the `collect_maps` its preview and exports read), at the document's size or the one
+chosen for the tree, on a GPU device of its own (`src/msbake.rs`). The baked albedo (opacity in its alpha), normal
+map and cut-out become the material's; every connected channel is baked (albedo, normal, roughness, metallic,
+ao, height, emission, subsurface). Saving the document in Material Studio bakes it again and the viewport follows
+within half a second; renders and exports over MCP bake any stale document first. Bakes live in the platform's
+cache folder (macOS `~/Library/Caches/Arbor Studio/material-studio`, or `ARBOR_MS_CACHE`). GLB exports put the
+document's ORM (ao, roughness, metallic) and emission in glTF's own slots and name the document, with its
+subsurface and height maps, in the material's `extras.material_studio`; OBJ uses MTL's PBR keys. Build without
+it: `cargo build --release --no-default-features` (the `material-studio` feature needs the Material Studio
+checkout beside this one, `../material-studio`). The design: Langsommar's `docs/arbor-ms-interop.md`.
+
 Material gradients put several materials on one trunk, branch or root generator, blended along each stem, by
 height in metres or by share of the tree's height, with a blend width, a noise mask and contrast (set_material_blend).
 GLB keeps every material and stores the blend in TEXCOORD_2 (the formula is in the file's extras), or bakes the

@@ -28,6 +28,7 @@ mod mcp;
 mod native_menu;
 mod recent;
 mod model;
+mod msbake;
 mod render;
 mod state;
 mod textures;

@@ -22,6 +22,16 @@ tiny_http = "0.12"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 base64 = "0.22"
 rfd = "0.17"
+# Material Studio's graph and its GPU evaluator (msbake.rs): a material slot can be a Material
+# Studio document, baked here by the same code Material Studio's preview and exports use. Path
+# dependencies on the sibling checkout (~/dev/src/material-studio), like Material Studio's own on
+# the game's renderer.
+ms-graph = { path = "../material-studio/crates/ms-graph", optional = true }
+ms-engine = { path = "../material-studio/crates/ms-engine", optional = true }
+
+[features]
+default = ["material-studio"]
+material-studio = ["dep:ms-graph", "dep:ms-engine"]
 
 [target.'cfg(windows)'.build-dependencies]
 # the program icon inside arbor_studio.exe

@@ -51,6 +51,10 @@
 <p>A material with a texture also has a <strong>Leaf atlas</strong> section; see <a href="#leaf-atlas">Leaf atlases</a>.</p>
 <p>The line <strong>Used by</strong> lists the generators that use the material. <strong>Delete material</strong> removes it; those generators return to the default colours.</p>
 
+<h2 id="material-studio">Material Studio documents</h2>
+<p>A material can come from a Material Studio document (<code>.msgraph</code>) instead of picture files. In the material's window, <strong>Material Studio › Use a document…</strong> picks the document; ArborStudio bakes its maps itself, with Material Studio's own code, so the material looks as it does there. The size menu bakes at the document's own size or one chosen for the tree (a twig's bark needs fewer pixels than a trunk's). The texture, normal map and cut-out then follow the document: a document with an Opacity output becomes a leaf card cut-out. Save the document in Material Studio and the tree updates within half a second. <strong>Unlink</strong> keeps the last baked maps as plain textures.</p>
+<p>Exports carry every channel the document has: in GLB the ambient occlusion, roughness and metallic maps (packed in one picture, as glTF reads them) and emission in glTF's own slots, and the subsurface and height maps with the document's path in the material's <code>extras.material_studio</code>.</p>
+
 <h2 id="gradient">Material gradients</h2>
 <p>One trunk, branch or root generator can carry several materials that blend into each other along a gradient, for example dark, cracked bark at the foot of a birch that turns into smooth white bark higher up. Select the generator and open <strong>Material gradient</strong> under its <strong>Material</strong>.</p>
 <dl class="params">

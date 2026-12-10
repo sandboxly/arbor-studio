@@ -934,6 +934,23 @@ pub struct Material {
     /// (picked at random by weight), as a card shaped like the picture. Empty = the whole image.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub atlas: Vec<AtlasCell>,
+    /// The material is a Material Studio document (`crate::msbake`): its maps are baked from the
+    /// document, and `texture`, `normal_map` and `alpha_cutout` are DERIVED from the bake (the
+    /// baked albedo with opacity in its alpha, the baked normal map, whether the document has
+    /// opacity), so everything that reads them (viewport, billboard, exports) wears the document.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub material_studio: Option<MaterialStudioLink>,
+}
+
+/// A material slot's Material Studio document.
+#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Debug, Default)]
+#[serde(default)]
+pub struct MaterialStudioLink {
+    /// Absolute path of the `.msgraph` document.
+    pub document: String,
+    /// The bake's size in pixels (a power of two, 16..8192); None = the document's own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resolution: Option<u32>,
 }
 
 /// One leaf picture in a texture atlas.
@@ -991,6 +1008,7 @@ impl Default for Material {
             alpha_cutout: false,
             double_sided: false,
             atlas: vec![],
+            material_studio: None,
         }
     }
 }
@@ -1052,6 +1070,13 @@ impl Material {
             if p.as_deref().map(|s| s.trim().is_empty()).unwrap_or(false) {
                 *p = None;
             }
+        }
+        if self.material_studio.as_ref().is_some_and(|l| l.document.trim().is_empty()) {
+            self.material_studio = None;
+        }
+        if let Some(l) = &mut self.material_studio {
+            // Material Studio's own rule (ms-graph `Graph::validate`): a power of two, 16..8192.
+            l.resolution = l.resolution.map(|r| r.clamp(16, 8192).next_power_of_two().min(8192));
         }
     }
 }

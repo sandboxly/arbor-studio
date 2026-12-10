@@ -31,6 +31,8 @@ enum Action {
     PickTexture(u32, bool),
     /// Choose an OBJ model for a leaves generator.
     PickLeafMesh(u32),
+    /// Link a material to a Material Studio document (msbake.rs).
+    PickMsDocument(u32),
     /// Open the help in the web browser (a page, or the start page).
     Help(Option<&'static str>),
 }
@@ -52,6 +54,8 @@ pub struct ArborApp {
     pick: PickData,
     time: f32,
     frames: u32,
+    /// When the linked Material Studio documents are next looked at (seconds since start).
+    ms_next_poll: f32,
     cli_shot: Option<PathBuf>,
     shot_in_flight: bool,
     show_connect: bool,
@@ -155,6 +159,7 @@ impl ArborApp {
             pick: PickData::default(),
             time: 0.0,
             frames: 0,
+            ms_next_poll: 0.0,
             cli_shot,
             shot_in_flight: false,
             show_connect: false,
@@ -318,6 +323,7 @@ impl eframe::App for ArborApp {
         self.run_script(&ctx);
         let shared = self.shared.clone();
         let mut sh = shared.lock().unwrap();
+        self.watch_material_studio(&ctx, &mut sh);
         self.rebuild(&mut sh);
         let mut actions: Vec<Action> = vec![];
 
@@ -636,7 +642,10 @@ impl eframe::App for ArborApp {
             let Some(path) = &m.texture else { continue };
             // bark pictures that don't repeat cleanly are blended across their edges
             let seams = sh.doc.bark_seams(m.id);
-            let key = format!("{}{}:{path}", seams.0 as u8, seams.1 as u8);
+            // the file's version in the key: a picture rewritten on disk (a Material Studio
+            // document re-baked) is loaded again, and its old upload dropped
+            let key = format!("{}{}:{}:{path}", seams.0 as u8, seams.1 as u8, file_version(path));
+            forget_other_versions(&mut self.tex_cache, "", &key, path);
             let entry = self.tex_cache.entry(key.clone()).or_insert_with(|| {
                 crate::textures::load_bark(path, seams, false).ok().map(|img| {
                     let ci = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
@@ -653,7 +662,8 @@ impl eframe::App for ArborApp {
         for m in &sh.doc.materials {
             let Some(path) = &m.normal_map else { continue };
             let seams = sh.doc.bark_seams(m.id);
-            let key = format!("normal:{}{}:{path}", seams.0 as u8, seams.1 as u8);
+            let key = format!("normal:{}{}:{}:{path}", seams.0 as u8, seams.1 as u8, file_version(path));
+            forget_other_versions(&mut self.tex_cache, "normal:", &key, path);
             let entry = self.tex_cache.entry(key.clone()).or_insert_with(|| {
                 crate::textures::load_bark(path, seams, true).ok().map(|img| {
                     let ci = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
@@ -1698,7 +1708,57 @@ fn force_open(name: &str) -> Option<bool> {
     Some(true)
 }
 
+/// A file's version for a cache key: its modification time (ns), 0 when unreadable.
+fn file_version(path: &str) -> u128 {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0)
+}
+
+/// Drops the uploads of other versions of `path` (keys `<prefix><seams>:<version>:<path>`).
+fn forget_other_versions(cache: &mut HashMap<String, Option<egui::TextureHandle>>, prefix: &str, key: &str, path: &str) {
+    if cache.contains_key(key) {
+        return;
+    }
+    cache.retain(|k, _| {
+        // colour keys have no prefix: never mistake a normal map's key for one
+        let rest = match k.strip_prefix(prefix) {
+            Some(r) if !(prefix.is_empty() && k.starts_with("normal:")) => r,
+            _ => return true,
+        };
+        rest.splitn(3, ':').nth(2) != Some(path)
+    });
+}
+
 impl ArborApp {
+    /// Material Studio documents (msbake.rs): twice a second, re-bake any linked document saved
+    /// since its bake (in the background), report finished bakes, and point the linked materials
+    /// at their bakes. Applied to the committed copy too, so a bake is never an undo step.
+    fn watch_material_studio(&mut self, ctx: &egui::Context, sh: &mut Shared) {
+        let links = crate::msbake::links(&sh.doc);
+        for (l, r) in crate::msbake::take_finished() {
+            let msg = match r {
+                Ok(b) => format!("Material Studio: baked \"{}\" at {} px ({})", b.name, b.resolution, b.maps.keys().cloned().collect::<Vec<_>>().join(", ")),
+                Err(e) => format!("Material Studio: {} could not be baked: {e}", l.document),
+            };
+            sh.log(Source::App, msg.clone());
+            self.status = msg;
+        }
+        if links.is_empty() {
+            return;
+        }
+        let now = sh.started.elapsed().as_secs_f32();
+        if now >= self.ms_next_poll {
+            self.ms_next_poll = now + 0.5;
+            for l in &links {
+                let c = ctx.clone();
+                crate::msbake::request(l, move || c.request_repaint());
+            }
+        }
+        if crate::msbake::apply(&mut sh.doc) {
+            crate::msbake::apply(&mut sh.committed);
+        }
+        ctx.request_repaint_after(std::time::Duration::from_millis(500));
+    }
+
     /// Documentation pictures: carry out the script's steps until the next wait or capture.
     fn run_script(&mut self, ctx: &egui::Context) {
         let Some(sc) = self.script.as_mut() else { return };
@@ -1923,6 +1983,22 @@ impl ArborApp {
                         }
                         Err(e) => self.status = e,
                     }
+                }
+            }
+            Action::PickMsDocument(mid) => {
+                if let Some(p) = rfd::FileDialog::new().add_filter("Material Studio document", &["msgraph"]).pick_file() {
+                    let ps = p.display().to_string();
+                    let mut sh = self.shared.lock().unwrap();
+                    if let Some(m) = sh.doc.material_mut(mid) {
+                        let resolution = m.material_studio.as_ref().and_then(|l| l.resolution);
+                        m.material_studio = Some(MaterialStudioLink { document: ps.clone(), resolution });
+                        // the document's albedo carries its colour: shown unchanged
+                        m.color = [255, 255, 255];
+                    }
+                    sh.commit();
+                    sh.log(Source::You, format!("material {mid} linked to the Material Studio document {ps}"));
+                    self.status = format!("Baking {ps}…");
+                    self.ms_next_poll = 0.0;
                 }
             }
             Action::PickLeafMesh(gid) => {
@@ -2248,6 +2324,50 @@ fn materials_ui(ui: &mut Ui, sh: &mut Shared, textures: &HashMap<u32, egui::Text
     });
 }
 
+/// The material's Material Studio link: the document, the bake's size and the bake's state.
+fn material_studio_ui(ui: &mut Ui, m: &mut Material, actions: &mut Vec<Action>) {
+    let mid = m.id;
+    ui.vertical(|ui| {
+        let Some(link) = m.material_studio.clone() else {
+            if ui.button("Use a document…").on_hover_text("Bake this material from a Material Studio document").clicked() {
+                actions.push(Action::PickMsDocument(mid));
+            }
+            return;
+        };
+        let fname = std::path::Path::new(&link.document).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
+        ui.label(RichText::new(fname).monospace()).on_hover_text(&link.document);
+        let state = if crate::msbake::is_baking(&link) {
+            ("baking…".to_string(), HEADER)
+        } else if let Some(e) = crate::msbake::last_error(&link) {
+            (e, Color32::from_rgb(230, 130, 100))
+        } else if let Some(b) = crate::msbake::manifest(&link) {
+            (format!("{} px · {}", b.resolution, b.maps.keys().cloned().collect::<Vec<_>>().join(", ")), HEADER)
+        } else {
+            ("not baked yet".to_string(), HEADER)
+        };
+        ui.label(RichText::new(state.0).size(11.0).color(state.1));
+        ui.horizontal(|ui| {
+            let label = |r: Option<u32>| r.map(|r| format!("{r} px")).unwrap_or_else(|| "document's size".into());
+            let mut res = link.resolution;
+            egui::ComboBox::from_id_salt(("ms_res", mid)).selected_text(label(res)).show_ui(ui, |ui| {
+                ui.selectable_value(&mut res, None, label(None));
+                for r in crate::msbake::RESOLUTIONS {
+                    ui.selectable_value(&mut res, Some(r), label(Some(r)));
+                }
+            });
+            if res != link.resolution {
+                m.material_studio = Some(MaterialStudioLink { resolution: res, ..link.clone() });
+            }
+            if ui.small_button("Change…").clicked() {
+                actions.push(Action::PickMsDocument(mid));
+            }
+            if ui.small_button("Unlink").on_hover_text("Keep the last baked maps as plain textures").clicked() {
+                m.material_studio = None;
+            }
+        });
+    });
+}
+
 /// Floating editor for one material. Returns false when it should close.
 fn material_editor(
     ctx: &egui::Context,
@@ -2269,6 +2389,9 @@ fn material_editor(
         egui::Grid::new("mat_grid").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
             ui.label("Name");
             ui.add(egui::TextEdit::singleline(&mut m.name).desired_width(200.0));
+            ui.end_row();
+            ui.label("Material Studio").on_hover_text("Use a Material Studio document (.msgraph): its maps are baked here and baked again whenever the document is saved.");
+            material_studio_ui(ui, &mut m, actions);
             ui.end_row();
             ui.label("Colour / tint").on_hover_text("With a texture this tints it: white shows the texture unchanged.");
             ui.horizontal(|ui| {
@@ -2298,25 +2421,29 @@ fn material_editor(
                         ui.label(RichText::new("none (plain colour)").color(HEADER));
                     }
                 }
-                ui.horizontal(|ui| {
-                    if ui.button("Choose…").clicked() {
-                        actions.push(Action::PickTexture(mid, false));
-                    }
-                    if m.texture.is_some() && ui.button("Clear").clicked() {
-                        m.texture = None;
-                    }
-                });
+                if m.material_studio.is_none() {
+                    ui.horizontal(|ui| {
+                        if ui.button("Choose…").clicked() {
+                            actions.push(Action::PickTexture(mid, false));
+                        }
+                        if m.texture.is_some() && ui.button("Clear").clicked() {
+                            m.texture = None;
+                        }
+                    });
+                }
             });
             ui.end_row();
             ui.label("Normal map").on_hover_text("Surface detail for the lighting: shown in the viewport and exported to engines.");
             ui.horizontal(|ui| {
                 let label = m.normal_map.as_ref().and_then(|p| std::path::Path::new(p).file_name()).map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| "none".into());
                 ui.label(RichText::new(label).monospace());
-                if ui.button("Choose…").clicked() {
-                    actions.push(Action::PickTexture(mid, true));
-                }
-                if m.normal_map.is_some() && ui.button("Clear").clicked() {
-                    m.normal_map = None;
+                if m.material_studio.is_none() {
+                    if ui.button("Choose…").clicked() {
+                        actions.push(Action::PickTexture(mid, true));
+                    }
+                    if m.normal_map.is_some() && ui.button("Clear").clicked() {
+                        m.normal_map = None;
+                    }
                 }
             });
             ui.end_row();
@@ -2351,7 +2478,8 @@ fn material_editor(
                 .on_hover_text("Work out the along repeats from the image's shape, so a tall bark photo is not squashed.");
             ui.end_row();
             ui.label("Cut-out");
-            ui.checkbox(&mut m.alpha_cutout, "Transparent pixels are holes (leaf cards)");
+            ui.add_enabled(m.material_studio.is_none(), egui::Checkbox::new(&mut m.alpha_cutout, "Transparent pixels are holes (leaf cards)"))
+                .on_disabled_hover_text("Set by the Material Studio document: a cut-out when it has an Opacity output.");
             ui.end_row();
             ui.label("Two-sided");
             ui.checkbox(&mut m.double_sided, "Render both faces in engines");
