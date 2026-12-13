@@ -280,6 +280,9 @@ fn kind_color(k: GenKind) -> Color32 {
         GenKind::Branches => Color32::from_rgb(214, 180, 120),
         GenKind::Leaves => Color32::from_rgb(110, 196, 84),
         GenKind::Roots => Color32::from_rgb(140, 100, 70),
+        GenKind::Buds => Color32::from_rgb(170, 200, 110),
+        GenKind::Blossoms => Color32::from_rgb(235, 150, 200),
+        GenKind::Fruit => Color32::from_rgb(220, 90, 80),
     }
 }
 
@@ -719,7 +722,7 @@ impl eframe::App for ArborApp {
                             sh.selected = Some(id);
                         }
                         r.context_menu(|ui| {
-                            if g.kind != GenKind::Leaves {
+                            if !g.kind.is_leafy() {
                                 if ui.button("Add branches here").clicked() {
                                     add = Some((GenKind::Branches, id));
                                 }
@@ -1086,7 +1089,7 @@ fn add_generator(sh: &mut Shared, kind: GenKind) {
 
 fn add_buttons(ui: &mut Ui, sh: &mut Shared) {
     let parent = sh.selected.and_then(|id| sh.doc.get(id)).map(|g| (g.id, g.kind));
-    let can_child = matches!(parent, Some((_, k)) if k != GenKind::Leaves);
+    let can_child = matches!(parent, Some((_, k)) if !k.is_leafy());
     if ui.button("+ Trunk").on_hover_text("A new trunk growing from the ground").clicked() {
         if let Ok(id) = sh.doc.add(GenKind::Trunk, None, None) {
             sh.selected = Some(id);
@@ -1106,6 +1109,19 @@ fn add_buttons(ui: &mut Ui, sh: &mut Shared) {
     if ui.add_enabled(can_child, egui::Button::new("+ Leaves")).on_hover_text("Leaves growing on the selected generator").clicked() {
         if let Ok(id) = sh.doc.add(GenKind::Leaves, parent.map(|p| p.0), None) {
             sh.selected = Some(id);
+        }
+    }
+    // the organs: a GLB of your own (its material and textures with it) at each stem's tip, or
+    // along it for fruit
+    for (kind, tip) in [
+        (GenKind::Buds, "Buds (a GLB model) at the tips of the selected generator's stems"),
+        (GenKind::Blossoms, "Blossoms (a GLB model) at the tips of the selected generator's stems"),
+        (GenKind::Fruit, "Fruit (a GLB model) hanging along the selected generator's stems"),
+    ] {
+        if ui.add_enabled(can_child, egui::Button::new(format!("+ {}", kind.label()))).on_hover_text(tip).clicked() {
+            if let Ok(id) = sh.doc.add(kind, parent.map(|p| p.0), None) {
+                sh.selected = Some(id);
+            }
         }
     }
     if ui.add_enabled(sh.selected.is_some(), egui::Button::new("🗑")).on_hover_text("Delete the selected generator and everything on it").clicked() {
@@ -1150,7 +1166,7 @@ fn properties_ui(ui: &mut Ui, sh: &mut Shared, stats: &Stats, editing_material: 
             });
             ui.horizontal(|ui| {
                 ui.label("Material");
-                let default_name = if kind == GenKind::Leaves { "Default leaves" } else { "Default bark" };
+                let default_name = if kind.is_organ() { "The model's own" } else if kind == GenKind::Leaves { "Default leaves" } else { "Default bark" };
                 let current = g.material.and_then(|m| mats.iter().find(|x| x.0 == m)).map(|x| x.1.clone()).unwrap_or_else(|| default_name.to_string());
                 egui::ComboBox::from_id_salt("gen_material").width(160.0).selected_text(current).show_ui(ui, |ui| {
                     ui.selectable_value(&mut g.material, None, default_name);
@@ -1164,17 +1180,21 @@ fn properties_ui(ui: &mut Ui, sh: &mut Shared, stats: &Stats, editing_material: 
                     }
                 }
             });
-            if kind != GenKind::Leaves {
+            if !kind.is_leafy() {
                 material_blend_ui(ui, g, &mats);
             }
             let p = &mut g.params;
             let trunk = kind == GenKind::Trunk;
             let ccx = CurveCx { gid: id, kind, taper: p.taper, profile: p.profile };
-            let leaves = kind == GenKind::Leaves;
+            let leaves = kind.is_leafy();
+            let organ = kind.is_organ();
             egui::CollapsingHeader::new("Generation").default_open(true).show(ui, |ui| {
                 egui::Grid::new("gen").num_columns(3).show(ui, |ui| {
                     let max = if trunk { 24 } else { 120 };
                     crow(ui, if trunk { "Trunks" } else { "Count per parent" }, "count", &["density"], &mut p.curves, ccx, |ui| ui.add(egui::Slider::new(&mut p.count, if trunk { 1 } else { 0 }..=max)));
+                    if organ {
+                        prow(ui, "At the stem tips", "at_tip", |ui| ui.checkbox(&mut p.at_tip, "").on_hover_text("One at the tip of each stem, along it, in place of the count along the stem"));
+                    }
                     if !trunk {
                         prow(ui, "Start", "start", |ui| ui.add(egui::Slider::new(&mut p.start, 0.0..=1.0)));
                         prow(ui, "End", "end", |ui| ui.add(egui::Slider::new(&mut p.end, 0.0..=1.0)));
@@ -1296,6 +1316,7 @@ fn properties_ui(ui: &mut Ui, sh: &mut Shared, stats: &Stats, editing_material: 
             } else {
                 egui::CollapsingHeader::new("Leaves").default_open(true).show(ui, |ui| {
                     egui::Grid::new("leaves").num_columns(3).show(ui, |ui| {
+                        if !organ {
                         prow(ui, "Shape", "leaf_shape", |ui| {
                             egui::ComboBox::from_id_salt("leafshape")
                                 .selected_text(p.leaf_shape.label())
@@ -1306,6 +1327,7 @@ fn properties_ui(ui: &mut Ui, sh: &mut Shared, stats: &Stats, editing_material: 
                                 })
                                 .response
                         });
+                        }
                         if p.leaf_shape == LeafShape::Mesh {
                             let shown = p.leaf_mesh.as_deref().and_then(|s| std::path::Path::new(s).file_name()).map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| "none".into());
                             prow(ui, "Model", "leaf_mesh", |ui| {
@@ -1324,7 +1346,7 @@ fn properties_ui(ui: &mut Ui, sh: &mut Shared, stats: &Stats, editing_material: 
                                 ui.label(RichText::new(err).size(11.0).color(Color32::from_rgb(240, 120, 100)));
                                 ui.end_row();
                             } else if p.leaf_mesh.is_none() {
-                                ui.label(RichText::new("No model chosen: plain cards are used.").size(11.0).color(HEADER));
+                                ui.label(RichText::new(if organ { "No model chosen: choose a GLB (nothing is drawn until then)." } else { "No model chosen: plain cards are used." }).size(11.0).color(HEADER));
                                 ui.end_row();
                             }
                         }
@@ -1466,7 +1488,7 @@ fn growth_label(g: &crate::model::Growth, at: f32) -> String {
 /// How the selected generator's stems or leaves grow in the growth animation.
 fn gen_growth_ui(ui: &mut Ui, g: &mut crate::model::GenGrowth, kind: GenKind) {
     use crate::model::{GrowthCurve, GrowthSync};
-    let leaves = kind == GenKind::Leaves;
+    let leaves = kind.is_leafy();
     let trunk = kind == GenKind::Trunk;
     egui::CollapsingHeader::new("Growth").id_salt("gen_growth").default_open(false).open(force_open("Generator growth")).show(ui, |ui| {
         egui::Grid::new("gen_growth_grid").num_columns(2).show(ui, |ui| {
@@ -1967,6 +1989,9 @@ impl ArborApp {
                 (_, _, "gen.branches") => add_generator(sh, GenKind::Branches),
                 (_, _, "gen.roots") => add_generator(sh, GenKind::Roots),
                 (_, _, "gen.leaves") => add_generator(sh, GenKind::Leaves),
+                (_, _, "gen.buds") => add_generator(sh, GenKind::Buds),
+                (_, _, "gen.blossoms") => add_generator(sh, GenKind::Blossoms),
+                (_, _, "gen.fruit") => add_generator(sh, GenKind::Fruit),
                 (_, _, "view.grid") => sh.view.show_grid = !sh.view.show_grid,
                 (_, _, "view.leaves") => sh.view.show_leaves = !sh.view.show_leaves,
                 (_, _, "view.highlight") => sh.view.highlight_selection = !sh.view.highlight_selection,
@@ -1986,7 +2011,7 @@ impl ArborApp {
             can_undo: !sh.undo.is_empty() || sh.doc != sh.committed,
             can_redo: !sh.redo.is_empty(),
             has_selection: sh.selected.is_some(),
-            can_add_child: matches!(parent, Some(k) if k != GenKind::Leaves),
+            can_add_child: matches!(parent, Some(k) if !k.is_leafy()),
             can_add_roots: parent == Some(GenKind::Trunk),
             export_lods: self.export_lods,
             export_billboard: self.export_billboard,
@@ -2058,7 +2083,7 @@ impl ArborApp {
                 }
             }
             Action::PickLeafMesh(gid) => {
-                if let Some(p) = rfd::FileDialog::new().add_filter("OBJ model", &["obj"]).pick_file() {
+                if let Some(p) = rfd::FileDialog::new().add_filter("Model (GLB or OBJ)", &["glb", "obj"]).pick_file() {
                     let ps = p.display().to_string();
                     match crate::leafmesh::load(&ps) {
                         Ok(lm) => {
@@ -2066,6 +2091,10 @@ impl ArborApp {
                             if let Some(g) = sh.doc.get_mut(gid) {
                                 g.params.leaf_mesh = Some(ps.clone());
                                 g.params.leaf_shape = LeafShape::Mesh;
+                            }
+                            // a bud's, blossom's or fruit's GLB brings its material
+                            if let Err(e) = crate::organ::adopt(&mut sh.doc, gid) {
+                                sh.log(Source::You, format!("model material: {e}"));
                             }
                             sh.commit();
                             self.status = format!("Leaf model {} ({} triangles)", ps, lm.tris.len());
@@ -2360,7 +2389,7 @@ fn materials_ui(ui: &mut Ui, sh: &mut Shared, textures: &HashMap<u32, egui::Text
             None => "Create a material".to_string(),
         };
         if ui.button("+ Material").on_hover_text(tip).clicked() {
-            let leafy = matches!(sel, Some((_, GenKind::Leaves, _)));
+            let leafy = matches!(sel, Some((_, k, _)) if k.is_leafy());
             let s = &sh.doc.settings;
             let m = Material {
                 name: if leafy { "Leaf material".into() } else { "Bark material".into() },

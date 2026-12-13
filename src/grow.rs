@@ -1720,7 +1720,12 @@ fn grow_children(cx: &Ctx, gen_id: u32, stem_idx: usize, sk: &mut Skeleton) {
         } else {
             p.count as usize
         };
-        if g.kind == GenKind::Leaves {
+        // at the tip: one, whatever the count (the organs' `at_tip`; a flower's head ends its stalk)
+        let at_tip = p.at_tip && g.kind.is_leafy();
+        if at_tip {
+            n = 1;
+        }
+        if g.kind.is_leafy() {
             n = ((n as f32 * cx.lodf.leaves).round() as usize).max(if n > 0 { 1 } else { 0 });
         } else if doc.settings.age < 1.0 {
             // younger trees: fewer children, deeper levels appear last
@@ -1734,18 +1739,18 @@ fn grow_children(cx: &Ctx, gen_id: u32, stem_idx: usize, sk: &mut Skeleton) {
         let main_gap = sk.stems[stem_idx].fork_gap;
         let main_arc: f32 = sk.stems[stem_idx].points.windows(2).map(|w| w[0].distance(w[1])).sum();
         for k in 0..n {
-            if (g.kind == GenKind::Leaves && sk.leaves.len() >= MAX_LEAVES) || sk.stems.len() >= MAX_STEMS {
+            if (g.kind.is_leafy() && sk.leaves.len() >= MAX_LEAVES) || sk.stems.len() >= MAX_STEMS {
                 return;
             }
             let node = k / whorl;
             let j = k % whorl;
             let tn = (node as f32 + 0.5) / nodes as f32;
             let rel = (tn + rng.s() * p.random * 0.5 / nodes as f32).clamp(0.0, 1.0);
-            let t = p.start + span * rel;
+            let (rel, t) = if at_tip { (1.0, 1.0) } else { (rel, p.start + span * rel) };
             let key = node_key(parent_key, g.id, k as u32);
             // above a fork, children spread over the stem and its leaders
             let main = &sk.stems[stem_idx];
-            let (host, ht) = if main.forks.is_empty() {
+            let (host, ht) = if main.forks.is_empty() || at_tip {
                 (stem_idx, t)
             } else {
                 // nothing grows in the crotch: below the fork the children move down out of
@@ -1785,7 +1790,7 @@ fn grow_children(cx: &Ctx, gen_id: u32, stem_idx: usize, sk: &mut Skeleton) {
             if density_roll > p.cv("density", rel, ha) {
                 continue;
             }
-            let edit = if g.kind == GenKind::Leaves { None } else { cx.edits.get(&key).copied() };
+            let edit = if g.kind.is_leafy() { None } else { cx.edits.get(&key).copied() };
             if edit.map(|e| e.hidden).unwrap_or(false) {
                 continue;
             }
@@ -1795,7 +1800,8 @@ fn grow_children(cx: &Ctx, gen_id: u32, stem_idx: usize, sk: &mut Skeleton) {
             let ang = (p.angle * p.cv("angle", rel, ha) + jitter_ang * p.angle_variation * p.cv("angle_variation", rel, ha) + edit.map(|e| e.angle).unwrap_or(0.0)).to_radians();
             let dir = (tan * ang.cos() + radial * ang.sin()).normalize_or(radial);
             match g.kind {
-                GenKind::Leaves => {
+                GenKind::Leaves | GenKind::Buds | GenKind::Blossoms | GenKind::Fruit => {
+                    let organ = g.kind.is_organ();
                     let size = p.leaf_size * p.cv("leaf_size", rel, ha) * (1.0 + rng.s() * p.leaf_size_variation) * cx.lodf.leaf_size * doc.settings.scale * (0.7 + 0.3 * doc.settings.age);
                     let mut side = dir.cross(Vec3::Y).normalize_or(Vec3::X);
                     let roll = rng.s() * 0.6;
@@ -1823,13 +1829,15 @@ fn grow_children(cx: &Ctx, gen_id: u32, stem_idx: usize, sk: &mut Skeleton) {
                         normal = n.normalize_or(side.cross(down).normalize_or(Vec3::Z));
                         ldir = down;
                     }
-                    let base = doc.gen_material(g.id).map(|m| m.color).unwrap_or(doc.settings.leaf_color);
-                    let color = leaf_color(&doc.settings, base, &mut rng);
-                    let pos = pos + radial * pr * 0.8;
+                    let base = doc.gen_material(g.id).map(|m| m.color).unwrap_or(if organ { [255, 255, 255] } else { doc.settings.leaf_color });
+                    // an organ wears its model's material as it is: no leaf tint, no autumn
+                    let color = if organ { base.map(|c| c as f32 / 255.0) } else { leaf_color(&doc.settings, base, &mut rng) };
+                    // a leaf sits on the bark; a bud or blossom at the tip ends the stalk itself
+                    let pos = if at_tip { pos } else { pos + radial * pr * 0.8 };
                     if doc.pruning.enabled && !doc.pruning.contains(pos + ldir * size * 0.5) {
                         continue;
                     }
-                    if doc.settings.leaf_drop > 0.0 {
+                    if doc.settings.leaf_drop > 0.0 && !organ {
                         // season: a stable per-leaf draw decides whether it has fallen yet
                         let h = splitmix((sk.stems[stem_idx].key as u64) << 20 ^ (node as u64) << 6 ^ j as u64 ^ 0x5eed);
                         if ((h >> 40) as f32 / (1u64 << 24) as f32) < doc.settings.leaf_drop {
@@ -1843,8 +1851,9 @@ fn grow_children(cx: &Ctx, gen_id: u32, stem_idx: usize, sk: &mut Skeleton) {
                         dir: ldir,
                         normal,
                         size: size.max(0.005),
-                        aspect: p.leaf_aspect,
-                        shape: p.leaf_shape,
+                        // an organ keeps its model's proportions (0.55: the mesh path's width unit)
+                        aspect: if organ { 0.55 } else { p.leaf_aspect },
+                        shape: if organ { LeafShape::Mesh } else { p.leaf_shape },
                         color,
                         mat: g.material.filter(|m| doc.material(*m).is_some()).unwrap_or(0),
                         fold: (p.leaf_fold * p.cv("leaf_fold", rel, ha)).to_radians(),

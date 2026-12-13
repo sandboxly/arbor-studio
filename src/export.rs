@@ -63,7 +63,7 @@ impl ExportResult {
     }
 }
 
-fn safe_name(s: &str) -> String {
+pub(crate) fn safe_name(s: &str) -> String {
     let n: String = s.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
     let n = n.trim_matches('_').to_string();
     if n.is_empty() { "Tree".into() } else { n }

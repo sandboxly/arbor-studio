@@ -31,6 +31,7 @@ mod native_menu;
 mod recent;
 mod model;
 mod msbake;
+mod organ;
 mod render;
 mod state;
 mod textures;

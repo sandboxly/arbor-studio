@@ -50,6 +50,7 @@ pub struct NativeMenu {
     add_branches: MenuItem,
     add_roots: MenuItem,
     add_leaves: MenuItem,
+    add_organs: [MenuItem; 3],
     lods: CheckMenuItem,
     billboard: CheckMenuItem,
     modes: Vec<CheckMenuItem>,
@@ -133,8 +134,9 @@ impl NativeMenu {
         let add_branches = item("gen.branches", "Add Branches", None);
         let add_roots = item("gen.roots", "Add Roots", None);
         let add_leaves = item("gen.leaves", "Add Leaves", None);
+        let add_organs = [item("gen.buds", "Add Buds", None), item("gen.blossoms", "Add Blossoms", None), item("gen.fruit", "Add Fruit", None)];
         let delete_gen = item("gen.delete", "Delete Selected Generator", None);
-        let _ = gens.append_items(&[&item("gen.trunk", "Add Trunk", None), &add_branches, &add_roots, &add_leaves, &PredefinedMenuItem::separator(), &delete_gen]);
+        let _ = gens.append_items(&[&item("gen.trunk", "Add Trunk", None), &add_branches, &add_roots, &add_leaves, &add_organs[0], &add_organs[1], &add_organs[2], &PredefinedMenuItem::separator(), &delete_gen]);
 
         // Presets
         let presets = Submenu::new("Presets", true);
@@ -186,6 +188,7 @@ impl NativeMenu {
             add_branches,
             add_roots,
             add_leaves,
+            add_organs,
             lods,
             billboard,
             modes,
@@ -253,6 +256,9 @@ impl NativeMenu {
         self.delete_gen.set_enabled(s.has_selection);
         self.add_branches.set_enabled(s.can_add_child);
         self.add_leaves.set_enabled(s.can_add_child);
+        for m in &self.add_organs {
+            m.set_enabled(s.can_add_child);
+        }
         self.add_roots.set_enabled(s.can_add_roots);
         self.lods.set_checked(s.export_lods);
         self.billboard.set_checked(s.export_billboard);

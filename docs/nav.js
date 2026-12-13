@@ -14,6 +14,7 @@ const HELP_PAGES = [
     ["skin.html", "Thickness and bark surface", "radius taper flare buttress sides flutes flatten lumps bumps broken stubs"],
     ["roots.html", "Roots", "roots ground buried gravity side roots flutes"],
     ["leaves.html", "Leaves", "leaf shape size fold curl face sky card mesh obj frond needle"],
+    ["organs.html", "Buds, blossoms and fruit", "bud blossom flower fruit berry glb model organ tip"],
     ["curves.html", "Curves", "curve along tree height popup editor shape"],
     ["joints.html", "Branch joints", "join weld stitch collar opening watertight"],
   ]],

@@ -210,6 +210,8 @@ material-studio` builds without it.
   taper to thin tips and carry the children above the split.
 * **Skin**: flutes, flatten, bark lumps, weld (collar where a branch meets its parent), broken branch stubs.
 * **Leaves**: fold, curl, face the sky, or your own OBJ model (`leaf_shape: mesh`, `leaf_mesh`).
+* **Buds, blossoms and fruit**: your own GLB model with its material and textures, at every stem tip or along the stems
+  (`add_generator` kinds `buds`, `blossoms`, `fruit`; `leaf_mesh`, `at_tip`; `src/organ.rs`).
 * **Node editing**: pick "Branches" in the toolbar and click one branch to delete it or change its length,
   thickness, angle and rotation (`list_nodes` / `edit_node`).
 * **Tree**: age (growth stage), fallen leaves (season), autumn colours, ambient occlusion.

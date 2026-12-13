@@ -32,6 +32,7 @@ ms-engine = { path = "../material-studio/crates/ms-engine", optional = true }
 # wgpu device of its own, a path dependency on the game's checkout (~/dev/src/gamedev/langsommar),
 # as Material Studio's preview takes it. No world, audio or UI crates come with it.
 ls_render = { path = "../gamedev/langsommar/engine/crates/ls_render", optional = true }
+gltf = { version = "1", default-features = false, features = ["import", "utils", "names"] }
 
 [features]
 default = ["material-studio", "langsommar"]

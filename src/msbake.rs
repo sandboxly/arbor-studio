@@ -75,6 +75,11 @@ fn cache_root() -> PathBuf {
     if let Some(p) = std::env::var_os("ARBOR_MS_CACHE") {
         return PathBuf::from(p);
     }
+    app_cache().join("material-studio")
+}
+
+/// The application's cache folder (Material Studio bakes, `crate::organ`'s textures).
+pub(crate) fn app_cache() -> PathBuf {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
     let base = if cfg!(target_os = "macos") {
         home.join("Library/Caches/Arbor Studio")
@@ -83,11 +88,11 @@ fn cache_root() -> PathBuf {
     } else {
         std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".cache")).join("arbor-studio")
     };
-    base.join("material-studio")
+    base
 }
 
 /// FNV-1a: a folder name that stays the same across Rust versions (std's hasher may not).
-fn fnv(s: &str) -> u64 {
+pub(crate) fn fnv(s: &str) -> u64 {
     s.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
 }
 

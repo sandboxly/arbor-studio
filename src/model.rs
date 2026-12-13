@@ -12,6 +12,12 @@ pub enum GenKind {
     Leaves,
     /// Roots spreading from the trunk base along and into the ground.
     Roots,
+    /// ORGANS (2026-12-13, Langsommar LANG-14): a mesh supplied as a GLB (`leaf_mesh`), with its
+    /// own material and textures, placed along or at the tip of a stem as leaves are. A bud
+    /// points along its stalk, a blossom opens along it, a fruit hangs.
+    Buds,
+    Blossoms,
+    Fruit,
 }
 
 impl GenKind {
@@ -21,7 +27,18 @@ impl GenKind {
             GenKind::Branches => "Branches",
             GenKind::Leaves => "Leaves",
             GenKind::Roots => "Roots",
+            GenKind::Buds => "Buds",
+            GenKind::Blossoms => "Blossoms",
+            GenKind::Fruit => "Fruit",
         }
+    }
+    /// A bud, blossom or fruit generator: a GLB mesh placed like a leaf.
+    pub fn is_organ(self) -> bool {
+        matches!(self, GenKind::Buds | GenKind::Blossoms | GenKind::Fruit)
+    }
+    /// Placed like a leaf, with nothing growing from it: leaves and the organs.
+    pub fn is_leafy(self) -> bool {
+        self == GenKind::Leaves || self.is_organ()
     }
     pub fn parse(s: &str) -> Option<Self> {
         match s.to_ascii_lowercase().as_str() {
@@ -29,6 +46,9 @@ impl GenKind {
             "branches" | "branch" | "twigs" => Some(GenKind::Branches),
             "leaves" | "leaf" | "fronds" | "needles" => Some(GenKind::Leaves),
             "roots" | "root" => Some(GenKind::Roots),
+            "buds" | "bud" => Some(GenKind::Buds),
+            "blossoms" | "blossom" | "flowers" | "flower" => Some(GenKind::Blossoms),
+            "fruit" | "fruits" | "berries" | "berry" => Some(GenKind::Fruit),
             _ => None,
         }
     }
@@ -153,8 +173,12 @@ pub struct GenParams {
     pub leaf_size_variation: f32,
     pub leaf_shape: LeafShape,
     pub leaf_aspect: f32,
-    /// OBJ file used when leaf_shape is `mesh` (+Y = base to tip, +Z = face normal).
+    /// OBJ or GLB file used when leaf_shape is `mesh` (+Y = base to tip, +Z = face normal); a
+    /// bud's, blossom's or fruit's GLB (its material and textures come with it, `crate::organ`).
     pub leaf_mesh: Option<String>,
+    /// One at the tip of each parent stem, along it, in place of `count` along the stem (the
+    /// default for buds and blossoms: a flower's head ends its stalk).
+    pub at_tip: bool,
     // Shaping
     /// How strongly the tree's forces bend this generator (0 = ignore forces).
     pub force_response: f32,
@@ -536,7 +560,8 @@ pub fn curve_applies(key: &str, kind: GenKind) -> bool {
     let k = match kind {
         GenKind::Trunk => "trunk",
         GenKind::Branches => "branches",
-        GenKind::Leaves => "leaves",
+        // the organs are placed by the leaves' code and shaped by the leaves' curves
+        GenKind::Leaves | GenKind::Buds | GenKind::Blossoms | GenKind::Fruit => "leaves",
         GenKind::Roots => "roots",
     };
     CURVE_REFERENCE.iter().any(|c| c.0 == key && c.2.split(", ").any(|a| a == k))
@@ -618,6 +643,7 @@ impl GenParams {
             leaf_shape: LeafShape::Broad,
             leaf_aspect: 0.55,
             leaf_mesh: None,
+            at_tip: false,
             force_response: 1.0,
             buried: 0.5,
             interval: 0.0,
@@ -686,6 +712,12 @@ impl GenParams {
                 angle_variation: 20.0,
                 ..base
             },
+            // a bud ends its stalk and points along it
+            GenKind::Buds => GenParams { count: 1, at_tip: true, angle: 0.0, gravity: 0.0, leaf_face_up: 0.0, angle_variation: 4.0, leaf_size: 0.03, leaf_size_variation: 0.15, leaf_shape: LeafShape::Mesh, ..base },
+            // a blossom ends its stalk and opens along it (the GLB's +Y is the way the flower faces)
+            GenKind::Blossoms => GenParams { count: 1, at_tip: true, angle: 0.0, gravity: 0.0, leaf_face_up: 0.0, angle_variation: 6.0, leaf_size: 0.05, leaf_size_variation: 0.15, leaf_shape: LeafShape::Mesh, ..base },
+            // fruit hangs from along the stem
+            GenKind::Fruit => GenParams { count: 6, start: 0.4, end: 1.0, angle: 60.0, angle_variation: 20.0, gravity: 0.8, leaf_size: 0.02, leaf_size_variation: 0.2, leaf_shape: LeafShape::Mesh, ..base },
         }
     }
 
@@ -736,7 +768,7 @@ impl GenParams {
         self.weld = self.weld.clamp(0.0, 1.0);
         self.break_chance = self.break_chance.clamp(0.0, 1.0);
         self.break_length = self.break_length.clamp(0.03, 0.9);
-        self.splits = if self.splits < 2 || kind == GenKind::Leaves { 0 } else { self.splits.min(5) };
+        self.splits = if self.splits < 2 || kind.is_leafy() { 0 } else { self.splits.min(5) };
         self.split_at = self.split_at.clamp(0.05, 0.95);
         self.split_angle = self.split_angle.clamp(0.0, 80.0);
         self.growth.clamp();
@@ -1548,8 +1580,8 @@ impl Document {
             if kind == GenKind::Roots && p.kind != GenKind::Trunk {
                 return Err("roots grow from a trunk; pick a trunk generator as parent".into());
             }
-            if p.kind == GenKind::Leaves {
-                return Err("leaves cannot have children; pick a trunk or branches generator".into());
+            if p.kind.is_leafy() {
+                return Err("leaves, buds, blossoms and fruit cannot have children; pick a trunk or branches generator".into());
             }
         }
         let id = self.next_id.max(self.generators.iter().map(|g| g.id + 1).max().unwrap_or(1));
@@ -1707,7 +1739,7 @@ impl Document {
     /// layers)? Bark pictures repeat along the stem, so they are blended across edges that
     /// don't meet ([`crate::textures::edge_seams`]).
     pub fn is_bark_material(&self, id: u32) -> bool {
-        self.generators.iter().filter(|g| g.kind != GenKind::Leaves).any(|g| g.material == Some(id) || g.blend.as_ref().is_some_and(|b| b.layers.iter().any(|l| l.material == Some(id))))
+        self.generators.iter().filter(|g| !g.kind.is_leafy()).any(|g| g.material == Some(id) || g.blend.as_ref().is_some_and(|b| b.layers.iter().any(|l| l.material == Some(id))))
     }
     /// Which edges of a material's pictures are blended so they repeat cleanly on bark
     /// (left/right, top/bottom); none for materials not drawn as bark.
@@ -1744,8 +1776,12 @@ impl Document {
             if g.material.map(|m| !ids.contains(&m)).unwrap_or(false) {
                 g.material = None;
             }
-            if g.kind == GenKind::Leaves {
+            if g.kind.is_leafy() {
                 g.blend = None;
+            }
+            if g.kind.is_organ() {
+                // an organ is always its mesh
+                g.params.leaf_shape = LeafShape::Mesh;
             }
             if let Some(b) = &mut g.blend {
                 for l in &mut b.layers {
@@ -2186,7 +2222,8 @@ pub const PARAM_REFERENCE: &[(&str, &str, &str, &str)] = &[
     ("leaf_size", "leaves", "metres 0.01..10", "Leaf (or frond) length."),
     ("leaf_size_variation", "leaves", "0..1", "Random leaf size variation."),
     ("leaf_shape", "leaves", "broad|narrow|needle|round|frond|card|mesh", "Leaf outline. 'card' is a plain rectangle for leaf textures with transparency; 'mesh' uses your own OBJ model from leaf_mesh."),
-    ("leaf_mesh", "leaves", "absolute path to .obj", "Custom leaf model for leaf_shape 'mesh' (leaf clusters, flowers, fruit). Normalised so +Y runs base to tip with length 1, +Z is the face; scaled by leaf size, width scales X. Under 5000 triangles."),
+    ("leaf_mesh", "leaves, buds, blossoms, fruit", "absolute path to .obj or .glb", "Custom leaf model for leaf_shape 'mesh' (leaf clusters, flowers, fruit). Normalised so +Y runs base to tip with length 1, +Z is the face; scaled by leaf size, width scales X. Under 5000 triangles. For buds, blossoms and fruit: a GLB whose +Y points AWAY from the stem (the way a blossom faces, the way a fruit hangs), sized by its largest extent; its material (base colour and texture, normal map, alpha mask, double-sided) becomes a document material the generator wears."),
+    ("at_tip", "buds, blossoms, fruit", "true|false", "One at the tip of each parent stem, pointing along it, in place of count along the stem. Buds and blossoms default to true."),
     ("leaf_aspect", "leaves", "0.05..2", "Leaf width relative to its length."),
     ("interval", "branches, leaves, roots", "0..20 m", "Spacing between children along the parent in metres; 0 uses count instead (spacing keeps density even on long and short parents)."),
     ("kink", "trunk, branches, roots", "0..120 deg", "One sudden bend somewhere in the middle of each stem."),

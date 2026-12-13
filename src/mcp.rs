@@ -185,6 +185,8 @@ fn params_schema() -> Value {
             "wiggle": {"type": "number"}, "segments": {"type": "integer"}, "radius": {"type": "number"},
             "taper": {"type": "number"}, "flare": {"type": "number"}, "sides": {"type": "integer"},
             "leaf_size": {"type": "number"}, "leaf_size_variation": {"type": "number"},
+            "leaf_mesh": {"type": ["string", "null"], "description": "Absolute path of an .obj or .glb model (buds, blossoms and fruit: a .glb, its material with it)"},
+            "at_tip": {"type": "boolean", "description": "Buds, blossoms, fruit: one at the tip of each parent stem"},
             "growth": {"type": "object", "description": "How this generator grows in the growth animation (see get_parameter_reference growth.*)", "properties": {
                 "speed": {"type": "number", "minimum": 0.05, "maximum": 10},
                 "speed_curve": {"type": "string", "enum": ["linear", "ease_in", "ease_out", "s_curve"]},
@@ -214,8 +216,8 @@ pub fn tool_list() -> Vec<Value> {
         tool("list_presets", "List presets", "List the built-in tree species presets.", json!({}), &[]),
         tool("load_preset", "Load preset", "Replace the current tree with a built-in preset (undoable).", json!({"name": {"type": "string", "description": "Preset name, e.g. Oak, Pine, Birch, Willow, Palm, Maple, Shrub, Sapling"}}), &["name"]),
         tool("new_tree", "New tree", "Start a fresh simple tree: trunk, branches and leaves with default settings.", json!({"name": {"type": "string"}}), &[]),
-        tool("add_generator", "Add generator", "Add a generator. kind 'trunk' grows from the ground; 'branches' and 'leaves' need parent_id (a trunk or branches generator). Optional params set its parameters right away. Returns the new id.", json!({
-            "kind": {"type": "string", "enum": ["trunk", "branches", "leaves", "roots"]},
+        tool("add_generator", "Add generator", "Add a generator. kind 'trunk' grows from the ground; 'branches', 'leaves', 'buds', 'blossoms' and 'fruit' need parent_id (a trunk or branches generator). Buds, blossoms and fruit place a GLB model (params.leaf_mesh) with its own material: buds and blossoms one at each stem tip, fruit hanging along the stems. Optional params set its parameters right away. Returns the new id.", json!({
+            "kind": {"type": "string", "enum": ["trunk", "branches", "leaves", "roots", "buds", "blossoms", "fruit"]},
             "parent_id": {"type": "integer"},
             "name": {"type": "string"},
             "material_id": {"type": ["integer", "null"], "description": "Material from the library (see list_materials); omit or null for the default look"},
@@ -632,7 +634,7 @@ pub fn call_tool(s: &Server, name: &str, a: &Value) -> Result<Vec<Value>, String
             Ok(pretty(&tree_json(&sh)))
         }
         "add_generator" => {
-            let kind = GenKind::parse(arg_str(a, "kind").ok_or("kind is required")?).ok_or("kind must be trunk, branches, leaves or roots")?;
+            let kind = GenKind::parse(arg_str(a, "kind").ok_or("kind is required")?).ok_or("kind must be trunk, branches, leaves, roots, buds, blossoms or fruit")?;
             let mut sh = lock();
             let mut doc = sh.doc.clone();
             let id = doc.add(kind, arg_u32(a, "parent_id"), arg_str(a, "name").map(String::from))?;
@@ -645,6 +647,7 @@ pub fn call_tool(s: &Server, name: &str, a: &Value) -> Result<Vec<Value>, String
                 let mid = material_arg(&doc, mv)?;
                 doc.get_mut(id).unwrap().material = mid;
             }
+            crate::organ::adopt(&mut doc, id)?;
             sh.doc = doc;
             sh.selected = Some(id);
             sh.commit();
@@ -671,6 +674,7 @@ pub fn call_tool(s: &Server, name: &str, a: &Value) -> Result<Vec<Value>, String
             }
             let k = g.kind;
             g.params.clamp(k);
+            crate::organ::adopt(&mut doc, id)?;
             sh.doc = doc;
             sh.commit();
             let g = gen_json(&sh.doc, sh.doc.get(id).unwrap());
@@ -996,8 +1000,8 @@ pub fn call_tool(s: &Server, name: &str, a: &Value) -> Result<Vec<Value>, String
             let gid = arg_u32(a, "generator_id").ok_or("generator_id is required")?;
             let mut sh = lock();
             let kind = sh.doc.get(gid).ok_or_else(|| format!("no generator with id {gid}"))?.kind;
-            if kind == GenKind::Leaves {
-                return Err("material gradients are for trunks, branches and roots; leaves use one material".into());
+            if kind.is_leafy() {
+                return Err("material gradients are for trunks, branches and roots; leaves, buds, blossoms and fruit use one material".into());
             }
             let mut b = sh.doc.get(gid).unwrap().blend.clone().unwrap_or_default();
             if let Some(ax) = arg_str(a, "axis") {

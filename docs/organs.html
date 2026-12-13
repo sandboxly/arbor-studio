@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buds, blossoms and fruit · ArborStudio Help</title>
+<link rel="stylesheet" href="style.css">
+<script src="nav.js" defer></script>
+</head>
+<body>
+<nav id="nav"></nav>
+<main>
+<h1>Buds, blossoms and fruit</h1>
+<p class="lead">Buds, blossoms and fruit are generators that place a model of your own, a GLB file with its material and textures, on the stems of their parent. They are placed the way leaves are, and they are drawn and exported with the tree.</p>
+
+<figure class="narrow"><img src="images/organs-shrub.jpg" alt="A shrub with buds, blossoms and berries"></figure>
+
+<h2>Adding them</h2>
+<ol class="steps">
+<li>Select a trunk or branches generator and click <strong>+ Buds</strong>, <strong>+ Blossoms</strong> or <strong>+ Fruit</strong> below the list, or use the <strong>Generators</strong> menu.</li>
+<li>Click <strong>Choose…</strong> next to <strong>Model</strong> and select a GLB file.</li>
+</ol>
+<p>Nothing is drawn until a model is chosen. Buds and blossoms start with <strong>At the stem tips</strong> on: one at the tip of every stem, pointing along it. Turn it off to place them along the stem with <strong>Count per parent</strong>, <strong>Start</strong> and <strong>End</strong>, as for leaves. Fruit starts along the stems, hanging (<strong>Gravity</strong>).</p>
+
+<h2>Making the model</h2>
+<ul>
+<li><strong>+Y points away from the stem.</strong> For a bud or a blossom that is the way it faces, with the end that joins the stalk at the bottom. For a fruit it is the way it hangs, so model a hanging berry with its stalk at the bottom, upside down.</li>
+<li>The lowest point is where it joins the stem. ArborStudio centres the model there.</li>
+<li>The model is scaled so that its <em>largest</em> extent is 1, so <strong>Size</strong> gives its largest dimension in metres: a flat blossom's width, a berry's diameter.</li>
+<li>Keep it small: it is repeated for every tip. A few hundred triangles is plenty for a blossom.</li>
+</ul>
+
+<h2>Its material</h2>
+<p>The GLB's material becomes a material of the tree, named after it and the file, and the generator uses it. ArborStudio takes the base colour and its texture, the normal map, the alpha mode (mask or blend becomes a cut-out) and two-sidedness. The pictures are written to ArborStudio's cache folder.</p>
+<p>A model with several materials is drawn in the one used by the most triangles, so bake its parts into one texture set first. Choosing another material for the generator keeps your choice. Choosing the model again refreshes the material made from it.</p>
+<p>Buds, blossoms and fruit keep their material's colours as they are: the tree's leaf colour variation, autumn and fallen leaves do not touch them.</p>
+
+<h2>Levels of detail</h2>
+<p>They thin out with the leaves on the lower levels of detail (see <a href="lod.html">Levels of detail</a>) and appear in the billboard like the rest of the crown.</p>
+</main>
+</body>
+</html>

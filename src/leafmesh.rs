@@ -1,5 +1,5 @@
-//! Custom leaf geometry loaded from an OBJ file (leaf clusters, needles sprigs, flowers,
-//! fruit...). The model is normalised so it can be placed like a leaf:
+//! Custom leaf geometry loaded from an OBJ or GLB file (leaf clusters, needles sprigs, flowers,
+//! fruit...; a GLB's material is `crate::organ`'s). The model is normalised so it can be placed like a leaf:
 //! +Y runs from the leaf's base to its tip (length 1), +X is across the blade, +Z is the
 //! face normal; the base sits at the origin.
 
@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::SystemTime;
 
+#[derive(Clone, Debug)]
 pub struct LeafMesh {
     pub pos: Vec<Vec3>,
     pub nrm: Vec<Vec3>,
@@ -36,8 +37,11 @@ pub fn load(path: &str) -> Result<Arc<LeafMesh>, String> {
 }
 
 fn parse(path: &str) -> Result<LeafMesh, String> {
+    if path.to_ascii_lowercase().ends_with(".glb") {
+        return crate::organ::load(path).map(|o| o.mesh.clone());
+    }
     if !path.to_ascii_lowercase().ends_with(".obj") {
-        return Err(format!("leaf meshes must be .obj files: {path}"));
+        return Err(format!("leaf meshes must be .obj or .glb files: {path}"));
     }
     let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
     let (mut v, mut vt, mut vn) = (vec![], vec![], vec![]);
@@ -82,6 +86,14 @@ fn parse(path: &str) -> Result<LeafMesh, String> {
             _ => {}
         }
     }
+    finish(out, has_normals, path, false)
+}
+
+/// Check, give normals where the file has none, and normalise a leaf model: its base at the
+/// origin, length 1 along +Y (shared with `crate::organ`'s GLB reader). `by_extent`: the organs'
+/// scale, 1 across the model's LARGEST extent, so a flat blossom's size is its width and not its
+/// height.
+pub(crate) fn finish(mut out: LeafMesh, has_normals: bool, path: &str, by_extent: bool) -> Result<LeafMesh, String> {
     if out.tris.is_empty() {
         return Err(format!("{path} has no faces"));
     }
@@ -107,7 +119,7 @@ fn parse(path: &str) -> Result<LeafMesh, String> {
         lo = lo.min(*p);
         hi = hi.max(*p);
     }
-    let len = (hi.y - lo.y).max((hi - lo).max_element() * 0.05).max(1e-6);
+    let len = if by_extent { (hi - lo).max_element().max(1e-6) } else { (hi.y - lo.y).max((hi - lo).max_element() * 0.05).max(1e-6) };
     let base = Vec3::new((lo.x + hi.x) * 0.5, lo.y, (lo.z + hi.z) * 0.5);
     for p in &mut out.pos {
         *p = (*p - base) / len;
