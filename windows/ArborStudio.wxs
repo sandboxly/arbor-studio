@@ -39,15 +39,22 @@
         </Component>
         <Directory Id="LangsommarFolder" Name="langsommar">
           <Directory Id="GameDataFolder" Name="data">
-            <Component Id="GameData">
+            <!-- one file per component: unversioned files cannot share an automatic component guid -->
+            <Component Id="GameStars">
               <File Id="Stars" Source="$(var.GameData)\stars.bin" Name="stars.bin" KeyPath="yes" />
-              <File Id="Clouds" Source="$(var.GameData)\clouds.bin" Name="clouds.bin" />
+            </Component>
+            <Component Id="GameClouds">
+              <File Id="Clouds" Source="$(var.GameData)\clouds.bin" Name="clouds.bin" KeyPath="yes" />
             </Component>
             <Directory Id="GameTexFolder" Name="tex">
-              <Component Id="GameTex">
+              <Component Id="GameMilkyWay">
                 <File Id="MilkyWay" Source="$(var.GameData)\tex\milkyway.png" Name="milkyway.png" KeyPath="yes" />
-                <File Id="Moon" Source="$(var.GameData)\tex\moon.png" Name="moon.png" />
-                <File Id="MoonNormal" Source="$(var.GameData)\tex\moon_normal.png" Name="moon_normal.png" />
+              </Component>
+              <Component Id="GameMoon">
+                <File Id="Moon" Source="$(var.GameData)\tex\moon.png" Name="moon.png" KeyPath="yes" />
+              </Component>
+              <Component Id="GameMoonNormal">
+                <File Id="MoonNormal" Source="$(var.GameData)\tex\moon_normal.png" Name="moon_normal.png" KeyPath="yes" />
               </Component>
             </Directory>
           </Directory>
@@ -67,8 +74,11 @@
       <ComponentRef Id="Program" />
       <ComponentRef Id="Readme" />
       <ComponentRef Id="Licence" />
-      <ComponentRef Id="GameData" />
-      <ComponentRef Id="GameTex" />
+      <ComponentRef Id="GameStars" />
+      <ComponentRef Id="GameClouds" />
+      <ComponentRef Id="GameMilkyWay" />
+      <ComponentRef Id="GameMoon" />
+      <ComponentRef Id="GameMoonNormal" />
       <ComponentRef Id="StartMenuEntry" />
     </Feature>
 
