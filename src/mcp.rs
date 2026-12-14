@@ -1387,10 +1387,78 @@ fn http_post(port: u16, body: &str) -> Result<(u16, String), String> {
     stream.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
     let mut buf = Vec::new();
     stream.read_to_end(&mut buf).map_err(|e| e.to_string())?;
-    let text = String::from_utf8_lossy(&buf).to_string();
-    let (head, body) = text.split_once("\r\n\r\n").ok_or("bad http response")?;
+    parse_http_response(&buf)
+}
+
+/// Status and body of a raw HTTP/1.1 response. tiny_http sends large bodies (the tool list)
+/// with `Transfer-Encoding: chunked`; copying that body raw put the hex chunk sizes on stdout
+/// (`2000 {"id":2,...`), the client dropped the line as non-JSON and `tools/list` timed out,
+/// so no tool ever loaded (LANG-73). Chunked bodies are decoded here, as bytes, before UTF-8.
+fn parse_http_response(raw: &[u8]) -> Result<(u16, String), String> {
+    let split = raw.windows(4).position(|w| w == b"\r\n\r\n").ok_or("bad http response")?;
+    let head = String::from_utf8_lossy(&raw[..split]);
+    let mut body = &raw[split + 4..];
     let code = head.split_whitespace().nth(1).and_then(|c| c.parse().ok()).unwrap_or(0);
-    Ok((code, body.to_string()))
+    let chunked = head.lines().skip(1).any(|l| {
+        l.split_once(':').is_some_and(|(k, v)| {
+            k.trim().eq_ignore_ascii_case("transfer-encoding") && v.to_ascii_lowercase().contains("chunked")
+        })
+    });
+    if !chunked {
+        return Ok((code, String::from_utf8_lossy(body).into_owned()));
+    }
+    let mut out = Vec::with_capacity(body.len());
+    loop {
+        let eol = body.windows(2).position(|w| w == b"\r\n").ok_or("truncated chunk size")?;
+        let line = String::from_utf8_lossy(&body[..eol]);
+        let hex = line.split(';').next().unwrap_or("").trim();
+        let size = usize::from_str_radix(hex, 16).map_err(|_| format!("bad chunk size '{hex}'"))?;
+        body = &body[eol + 2..];
+        if size == 0 {
+            break;
+        }
+        if body.len() < size {
+            return Err("truncated chunk".into());
+        }
+        out.extend_from_slice(&body[..size]);
+        body = body.get(size + 2..).unwrap_or(&[]);
+    }
+    Ok((code, String::from_utf8_lossy(&out).into_owned()))
+}
+
+#[cfg(test)]
+mod bridge_tests {
+    use super::parse_http_response;
+
+    #[test]
+    fn plain_body_passes_through() {
+        let raw = b"HTTP/1.1 200 OK\r\nContent-Length: 7\r\n\r\n{\"a\":1}";
+        assert_eq!(parse_http_response(raw).unwrap(), (200, "{\"a\":1}".to_string()));
+    }
+
+    #[test]
+    fn chunked_body_is_decoded() {
+        // The shape that broke the bridge: sizes in hex, an extension, a multi-byte character
+        // split across two chunks, and a trailer after the last chunk.
+        let json = "{\"tools\":[\"grün\"]}".as_bytes();
+        let (a, b) = json.split_at(14);
+        let mut raw = b"HTTP/1.1 200 OK\r\ntransfer-encoding: Chunked\r\n\r\n".to_vec();
+        raw.extend(format!("{:x};x=1\r\n", a.len()).bytes());
+        raw.extend_from_slice(a);
+        raw.extend(format!("\r\n{:X}\r\n", b.len()).bytes());
+        raw.extend_from_slice(b);
+        raw.extend_from_slice(b"\r\n0\r\nX-Trailer: 1\r\n\r\n");
+        let (code, body) = parse_http_response(&raw).unwrap();
+        assert_eq!(code, 200);
+        assert_eq!(body, "{\"tools\":[\"grün\"]}");
+        assert!(serde_json::from_str::<serde_json::Value>(&body).is_ok());
+    }
+
+    #[test]
+    fn truncated_chunk_is_an_error() {
+        let raw = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n10\r\nabc";
+        assert!(parse_http_response(raw).is_err());
+    }
 }
 
 fn healthy(port: u16) -> bool {
