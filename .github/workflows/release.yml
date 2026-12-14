@@ -64,6 +64,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libwayland-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libgl1-mesa-dev
+      - name: The sibling repositories (ci/siblings.txt)
+        shell: bash
+        run: bash ci/siblings.sh
       - name: Build
         run: cargo build --release --locked --target ${{ matrix.target }}
       - name: Package (Linux)
@@ -71,6 +74,8 @@ jobs:
         run: |
           mkdir dist
           cp -R target/${{ matrix.target }}/release/arbor_studio README.md LICENSE dist/
+          mkdir dist/langsommar
+          cp -R ../gamedev/langsommar/game/data dist/langsommar/data
           tar -czf ${{ matrix.archive }} -C dist .
       - name: Package (Windows installer)
         if: runner.os == 'Windows'
@@ -88,6 +93,7 @@ jobs:
           & $wix build .ci/windows/ArborStudio.wxs -arch x64 -ext WixToolset.UI.wixext `
             -d Version=$version -d Exe=target/${{ matrix.target }}/release/arbor_studio.exe `
             -d LicenseRtf=$rtf -d Icon=assets/icon.ico -d Readme=README.md -d Licence=LICENSE `
+            -d GameData=../gamedev/langsommar/game/data `
             -o ${{ matrix.archive }}
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - uses: softprops/action-gh-release@v2
@@ -120,6 +126,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: The sibling repositories (ci/siblings.txt)
+        shell: bash
+        run: bash ci/siblings.sh
       - name: Build (Apple silicon and Intel)
         run: |
           cargo build --release --locked --target aarch64-apple-darwin
@@ -145,7 +154,7 @@ jobs:
       - name: Make the app and the disk image
         run: |
           mkdir dist
-          sh .ci/macos/bundle.sh "$RUNNER_TEMP/arbor_studio" dist "${TAG#v}"
+          ARBOR_GAME_DATA=../gamedev/langsommar/game/data sh .ci/macos/bundle.sh "$RUNNER_TEMP/arbor_studio" dist "${TAG#v}"
           sh .ci/macos/dmg.sh dist/ArborStudio.app "$ARCHIVE"
       - name: Notarise with Apple
         if: env.MACOS_SIGN_IDENTITY != '' && env.APPLE_ID != ''

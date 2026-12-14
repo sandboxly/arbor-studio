@@ -75,6 +75,32 @@ pub struct GamePreview {
     ground: Option<f32>,
 }
 
+/// The folder a package puts the renderer's runtime data in (the milky way, the stars, the clouds,
+/// the moon: `data/` of github.com/sandboxly/langsommar-render's `game/`), beside the program on
+/// Windows and Linux and in the app's `Resources/` on macOS.
+const BUNDLED: &str = "langsommar";
+
+/// Points the renderer at the data the package carries, before any thread reads it. ls_render looks
+/// for Langsommar's `game/` folder and panics without it, which a download does not have (LANG-76);
+/// a build from the checkouts finds that folder itself, and an `LS_GAME_DIR` already set wins.
+pub fn use_bundled_data() {
+    if std::env::var_os("LS_GAME_DIR").is_some() {
+        return;
+    }
+    let Some(bin) = std::env::current_exe().ok().and_then(|e| e.parent().map(std::path::Path::to_path_buf)) else { return };
+    for dir in [bin.join(BUNDLED), bin.join("../Resources").join(BUNDLED)] {
+        if dir.join("data/stars.bin").is_file() {
+            std::env::set_var("LS_GAME_DIR", &dir);
+            return;
+        }
+    }
+}
+
+/// The text of a caught panic.
+fn panic_text(e: &(dyn std::any::Any + Send)) -> String {
+    e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_else(|| "unknown error".into())
+}
+
 impl GamePreview {
     /// Starts the renderer's thread; `wake` asks the UI for a repaint when a frame is ready.
     pub fn new(wake: impl Fn() + Send + 'static) -> GamePreview {
@@ -263,7 +289,15 @@ fn run(rx: Receiver<Cmd>, out: Arc<Mutex<Out>>, wake: impl Fn()) {
         wake();
         return;
     };
-    let mut p = ModelPreview::new(gpu);
+    // A renderer that cannot start (its data missing) says so in the view instead of a dead thread.
+    let mut p = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ModelPreview::new(gpu))) {
+        Ok(p) => p,
+        Err(e) => {
+            out.lock().unwrap().error = Some(format!("Langsommar's renderer could not start: {}", panic_text(&*e)));
+            wake();
+            return;
+        }
+    };
     {
         let a = p.adapter();
         out.lock().unwrap().status = format!("Langsommar's renderer on {} ({:?})", a.name, a.backend);

@@ -1,0 +1,8 @@
+# The repositories Arbor Studio's path dependencies expect beside it (Cargo.toml: the
+# material-studio feature's ../material-studio, the langsommar feature's ../gamedev/langsommar),
+# each pinned to a commit so a tag always builds the same thing. ci/siblings.sh clones them.
+# Moving a pin is a commit here, with Cargo.lock updated in the same commit.
+#
+# path (from this repository's parent)   repository                                        commit
+material-studio                          https://github.com/sandboxly/material-studio      0eaa54d41d715b9b4ff222c18897064e978536f2
+gamedev/langsommar                       https://github.com/sandboxly/langsommar-render    98e8217f61eadff13a4a4cbe663b0ffbcf5a5063

@@ -5,7 +5,11 @@
     wix build windows/ArborStudio.wxs -arch x64 -ext WixToolset.UI.wixext
       -d Version=0.5.0 -d Exe=arbor_studio.exe -d LicenseRtf=license.rtf
       -d Icon=assets\icon.ico -d Readme=README.md -d Licence=LICENSE
+      -d GameData=..\gamedev\langsommar\game\data
       -o arbor_studio-windows-x86_64.msi
+
+  GameData is langsommar-render's game\data: the Game view's sky and moon, installed to
+  ArborStudio\langsommar\data, where the program looks for it (src/gamepreview.rs).
 
   Installs into Program Files\ArborStudio for all users, adds a Start menu entry and an entry
   under Settings > Apps for uninstalling. A newer version replaces an older one (the
@@ -33,6 +37,21 @@
         <Component Id="Licence">
           <File Id="Licence" Source="$(var.Licence)" Name="LICENSE.txt" KeyPath="yes" />
         </Component>
+        <Directory Id="LangsommarFolder" Name="langsommar">
+          <Directory Id="GameDataFolder" Name="data">
+            <Component Id="GameData">
+              <File Id="Stars" Source="$(var.GameData)\stars.bin" Name="stars.bin" KeyPath="yes" />
+              <File Id="Clouds" Source="$(var.GameData)\clouds.bin" Name="clouds.bin" />
+            </Component>
+            <Directory Id="GameTexFolder" Name="tex">
+              <Component Id="GameTex">
+                <File Id="MilkyWay" Source="$(var.GameData)\tex\milkyway.png" Name="milkyway.png" KeyPath="yes" />
+                <File Id="Moon" Source="$(var.GameData)\tex\moon.png" Name="moon.png" />
+                <File Id="MoonNormal" Source="$(var.GameData)\tex\moon_normal.png" Name="moon_normal.png" />
+              </Component>
+            </Directory>
+          </Directory>
+        </Directory>
       </Directory>
     </StandardDirectory>
 
@@ -48,6 +67,8 @@
       <ComponentRef Id="Program" />
       <ComponentRef Id="Readme" />
       <ComponentRef Id="Licence" />
+      <ComponentRef Id="GameData" />
+      <ComponentRef Id="GameTex" />
       <ComponentRef Id="StartMenuEntry" />
     </Feature>
 

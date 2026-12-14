@@ -64,6 +64,8 @@ fn main() -> eframe::Result<()> {
             _ => {}
         }
     }
+    #[cfg(feature = "langsommar")]
+    gamepreview::use_bundled_data();
     if stdio && !headless {
         mcp::run_stdio_bridge(port);
         return Ok(());

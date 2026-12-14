@@ -70,6 +70,14 @@ The repository builds itself on GitHub: every change on `main` is compiled on Li
 (`.github/workflows/ci.yml`), and a version tag such as `v0.1.0` builds the downloads and creates the
 release with them (`.github/workflows/release.yml`).
 
+Two features link code from other repositories by path, expected beside this one: `material-studio`
+(`../material-studio`, github.com/sandboxly/material-studio) and `langsommar`, the Game view
+(`../gamedev/langsommar`, github.com/sandboxly/langsommar-render). CI and the Release workflow clone
+them there with `ci/siblings.sh`, at the commits pinned in `ci/siblings.txt`; moving a pin is a commit
+with its Cargo.lock. The packages carry the Game view's data (the sky's and the moon's files from
+langsommar-render's `game/data`) in a `langsommar/` folder beside the program (Windows, Linux) or in
+the app's Resources (macOS), where the program points the renderer at it.
+
 The downloads are a disk image for macOS (`ArborStudio-macos-universal.dmg`), an installer for Windows
 (`arbor_studio-windows-x86_64.msi`, made with WiX Toolset 5 from `windows/ArborStudio.wxs`) and a
 `.tar.gz` for Linux. Running the Release workflow by hand with an existing tag rebuilds that version's
