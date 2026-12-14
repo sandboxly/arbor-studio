@@ -29,6 +29,9 @@ pub struct LevelFit {
     pub reduction: f32,
     /// Leaf card area of the level, and the part the alpha cut-out keeps.
     pub leaf_area: crate::leafarea::LeafArea,
+    /// Fitted with `keep_leaves`: the finest stems lose their bark and keep their leaves, so the
+    /// report must not say leaves were taken (LANG-78).
+    pub keep_leaves: bool,
     /// The level's leaf card area budget in m² (None: no limit).
     pub area_budget: Option<f32>,
     /// The leaf card area is over its budget.
@@ -56,9 +59,11 @@ impl LevelFit {
         let Some(b) = self.budget else {
             return format!("LOD{}: {} triangles, no budget", self.lod, group(self.triangles));
         };
+        let least = if self.keep_leaves { "fewest sides and rings, the finest stems without bark, every leaf kept" } else { "fewest sides and rings, most leaves and the finest twigs left out" };
+        let taken = if self.keep_leaves { "finest stems drawn without bark, leaves kept" } else { "fewer leaves, finest twigs left out" };
         if self.over && fitting {
             format!(
-                "LOD{}: {} of {} triangles, over budget even at the least detail allowed (fewest sides and rings, most leaves and the finest twigs left out). Lower the counts of the tree (branches, sides) or raise the budget.",
+                "LOD{}: {} of {} triangles, over budget even at the least detail allowed ({least}). Lower the counts of the tree (branches, sides) or raise the budget.",
                 self.lod,
                 group(self.triangles),
                 group(b)
@@ -66,7 +71,7 @@ impl LevelFit {
         } else if self.over {
             format!("LOD{}: {} of {} triangles, over budget by {}.", self.lod, group(self.triangles), group(b), group(self.triangles - b))
         } else if self.reduced && self.reduction > 1.0 {
-            format!("LOD{}: {} of {} triangles, reduced from {} to fit (fewer leaves, finest twigs left out).", self.lod, group(self.triangles), group(b), group(self.usual_triangles))
+            format!("LOD{}: {} of {} triangles, reduced from {} to fit ({taken}).", self.lod, group(self.triangles), group(b), group(self.usual_triangles))
         } else if self.reduced {
             format!("LOD{}: {} of {} triangles, reduced from {} to fit.", self.lod, group(self.triangles), group(b), group(self.usual_triangles))
         } else {
@@ -120,6 +125,7 @@ fn fit_triangles(doc: &Document, full: &Skeleton, level: u32) -> (Skeleton, Mesh
         reduced: false,
         over: false,
         reduction: 0.0,
+        keep_leaves: doc.budget.keep_leaves,
         leaf_area: Default::default(),
         area_budget: None,
         area_over: false,
@@ -226,6 +232,19 @@ pub fn report(doc: &Document) -> Vec<LevelFit> {
 mod tests {
     use super::*;
     use crate::model::preset;
+
+    /// The report says what the fit did: leaves taken, or with keep_leaves the twigs' bark (LANG-78).
+    #[test]
+    fn the_report_names_what_the_fit_took() {
+        let mut f = LevelFit { lod: 0, budget: Some(40_000), triangles: 37_804, usual_triangles: 77_816, reduced: true, over: false, reduction: 1.5, keep_leaves: false, leaf_area: Default::default(), area_budget: None, area_over: false };
+        assert!(f.message(true).contains("fewer leaves"), "{}", f.message(true));
+        f.keep_leaves = true;
+        assert!(f.message(true).contains("leaves kept") && !f.message(true).contains("fewer leaves"), "{}", f.message(true));
+        f.over = true;
+        assert!(f.message(true).contains("every leaf kept") && !f.message(true).contains("leaves and the finest twigs left out"), "{}", f.message(true));
+        f.keep_leaves = false;
+        assert!(f.message(true).contains("most leaves and the finest twigs left out"), "{}", f.message(true));
+    }
 
     #[test]
     fn budgets_are_met_or_reported() {
