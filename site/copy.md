@@ -128,9 +128,9 @@ the source or the docs in this repository.
 ## 8. Download
 
 - H2: v0.6.0 for macOS, Windows and Linux.
-- Files: macOS 11 or later, Apple silicon and Intel: ArborStudio-macos-universal.dmg, 14.8 MB ·
-  Windows 10 or later, 64-bit: arbor_studio-windows-x86_64.msi, 4.3 MB ·
-  Linux x86-64, X11 or Wayland: arbor_studio-linux-x86_64.tar.gz, 6.3 MB.
+- Files: macOS 11 or later, Apple silicon and Intel: ArborStudio-macos-universal.dmg, 29.3 MB ·
+  Windows 10 or later, 64-bit: arbor_studio-windows-x86_64.msi, 17.1 MB ·
+  Linux x86-64, X11 or Wayland: arbor_studio-linux-x86_64.tar.gz, 19.9 MB.
 - Source: git clone https://github.com/sandboxly/arbor-studio && cargo build --release
 - Docs teaser: 24 help pages with pictures, from a first tree to the full parameter reference.
   F1 in the app opens them. Written in Rust; the source is about one folder of modules you can read.
