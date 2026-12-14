@@ -14,7 +14,7 @@ the source or the docs in this repository.
 
 ## Hero
 
-- Eyebrow: Tree editor for games · v0.5.0
+- Eyebrow: Tree editor for games · v0.6.0
 - H1: Game-ready trees. Ready for your favorite AI agent.
 - Subhead: ArborStudio is a desktop editor that grows trees from trunk, branch, root and leaf generators and
   exports them as GLB or OBJ with four LODs, a billboard and wind weights. Every operation in the editor is
@@ -79,16 +79,33 @@ the source or the docs in this repository.
 ## 4. Every part has its own controls
 
 - H2: Real parameters, per generator.
-- Lead: A tree is a stack of generators: trunk, branches, twigs, roots, leaves. Each one has its own set of
-  settings, and most can follow a curve along the parent.
+- Lead: Trunk, branches, twigs, roots and leaves are separate generators, and so are buds, blossoms and fruit.
+  Each one has its own settings, and most can follow a curve along the parent.
+- Stack: Trunk, Roots, Branches, Twigs, Leaves, Blossoms (v0.6.0; the lead names buds and fruit too).
 - Parameter names (from the editor): Count per parent, Start, End, Phyllotaxis, Length (× parent),
   Crown profile, Angle, Gravity, Wiggle, Kink, Split, Radius (× parent), Taper, Branch welding, Broken branches,
-  Flutes, Bark lumps, Leaf shape, Leaf fold, Age, Autumn, Fallen leaves, Ambient occlusion.
+  Flutes, Bark lumps, Leaf shape, Leaf fold, Age, Autumn, Fallen leaves, Crown fill, Ambient occlusion.
 - Timing table (measured, LOD0 / all five levels incl. billboard): Oak 32k tris 23 ms / 145 ms ·
   Birch 36k 24 ms / 110 ms · Willow 46k 40 ms / 208 ms · Pine 75k 94 ms / 397 ms.
 - Note: Fast enough that the viewport follows a slider.
 
-## 5. ArborStudio and SpeedTree
+## 5. Materials and a game's light (v0.6.0)
+
+- Eyebrow: Materials and a game's light
+- H2: Blossoms, fruit and Material Studio materials, seen in a real game's light.
+- Lead: Buds, blossoms and fruit are your own GLB models with their materials, placed on the stems the way
+  leaves are. A material can be a Material Studio document, baked with Material Studio's own code and baked
+  again when you save it there. The Game view shows the tree with the renderer of the game Langsommar.
+- Picture 1 (tall): docs/images/organs-shrub.jpg, the help's shrub with blossoms at the tips and berries.
+- Picture 2 (wide): docs/images/ui-gameview.jpg, the Birch preset in the Game view at 17:30 (from code: the
+  window's capture over MCP, cropped to the viewport).
+- Facts: Buds, blossoms, fruit (at every tip or along the stems, fruit hanging; thin out with the leaves on
+  lower LODs; in the billboard) · Material Studio (.msgraph as a material, the tree updates within half a
+  second of a save; GLB keeps AO, roughness, metallic, emission) · Game view (Langsommar's renderer, any hour
+  of a midsummer day; preview only) · Agents (add_generator kinds buds, blossoms, fruit; set_view game_view,
+  game_hour). Links: github.com/sandboxly/material-studio, github.com/sandboxly/langsommar-render.
+
+## 6. ArborStudio and SpeedTree
 
 - H2: SpeedTree does more. Here is what ArborStudio does differently.
 - Lead: SpeedTree is the reference for game vegetation and has far more features. ArborStudio is
@@ -100,7 +117,7 @@ the source or the docs in this repository.
   - Feature set: ArborStudio: smaller, grows from requests | SpeedTree: larger and more mature
 - Link: Request a feature on GitHub →
 
-## 6. Not for you if
+## 7. Not for you if
 
 - You need a hand-sculpted hero tree for a cinematic. You need SpeedTree's full
   feature set today. You work in a film or VFX pipeline.
@@ -108,20 +125,20 @@ the source or the docs in this repository.
   System Settings › Privacy & Security. Variations ignore hand edits to single branches.
   Where many branches are welded close together, a growing tree can show small slivers in the bark for a moment.
 
-## 7. Download
+## 8. Download
 
-- H2: v0.5.0 for macOS, Windows and Linux.
+- H2: v0.6.0 for macOS, Windows and Linux.
 - Files: macOS 11 or later, Apple silicon and Intel: ArborStudio-macos-universal.dmg, 14.8 MB ·
   Windows 10 or later, 64-bit: arbor_studio-windows-x86_64.msi, 4.3 MB ·
   Linux x86-64, X11 or Wayland: arbor_studio-linux-x86_64.tar.gz, 6.3 MB.
 - Source: git clone https://github.com/sandboxly/arbor-studio && cargo build --release
-- Docs teaser: 23 help pages with pictures, from a first tree to the full parameter reference.
+- Docs teaser: 24 help pages with pictures, from a first tree to the full parameter reference.
   F1 in the app opens them. Written in Rust; the source is about one folder of modules you can read.
   → keep only the first two sentences plus "Written in Rust."
 
 ## Footer
 
-- ArborStudio 0.5.0 · MIT licence · Source · Issues · Docs · Written in Rust.
+- ArborStudio 0.6.0 · MIT licence · Source · Issues · Docs · Written in Rust.
 
 ## Open items (left off the page until they exist)
 

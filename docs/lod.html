@@ -48,7 +48,7 @@
 
 <h2 id="budget">Triangle budgets</h2>
 <p>A triangle budget is the most triangles a level may have. Set one when the levels have to fit a performance target, for example 40,000 triangles for the closest level of a tree that appears many times in a scene. The budgets are in the <strong>Level of detail</strong> section of the tree settings and are saved with the project.</p>
-<figure class="narrow"><img src="images/ui-budget.jpg" alt="The Level of detail section with Triangle budget on, a maximum of 40,000 triangles and the check of the four levels; LOD3 is marked over budget"></figure>
+<figure class="narrow"><img src="images/ui-budget.jpg" alt="The Level of detail section with Triangle budget on, a maximum of 40,000 triangles, Reduce detail to fit and Keep the leaves ticked, and the check: LOD0 reduced from 77,816 to 37,804 triangles with its leaves kept, LOD1 marked over budget"></figure>
 <dl class="params">
 <dt>Triangle budget</dt>
 <dd>Turns the budgets on. The billboard is always 16 triangles and has no budget.</dd>
@@ -58,6 +58,8 @@
 <dd>You enter a budget for each of LOD0 to LOD3. 0 means no limit for that level.</dd>
 <dt>Reduce detail to fit</dt>
 <dd>On: a level over its budget gets fewer sides around its stems, fewer rings along them and fewer, larger leaves, until it fits. When even the least stem detail is too much, leaves are thinned out further and the finest twigs are left out, smallest first, with their leaves. ArborStudio keeps as much detail as the budget allows. Off: every level keeps its usual detail, and the levels over budget are only reported.</dd>
+<dt>Keep the leaves (bare twigs first)</dt>
+<dd>On: fitting never takes leaves away. The stems get fewer sides and rings, then the finest stems, smallest first, are drawn without bark while their leaves stay. Use it for trees whose leaves hide their twigs, such as a conifer's needle sprays, which would otherwise be left as a few large cards on a bare crown at a far level. Off: stems and leaves are reduced together, as described above.</dd>
 <dt>Leaf area</dt>
 <dd>The most leaf card area for each of LOD0 to LOD3 in square metres (– = no limit). Card area is what foliage costs in overdraw, which the triangle count does not show: a few big cards can cost more than many small ones. It is checked and reported, not fitted.</dd>
 </dl>

@@ -160,9 +160,10 @@ ao, height, emission, subsurface). Saving the document in Material Studio bakes 
 within half a second; renders and exports over MCP bake any stale document first. Bakes live in the platform's
 cache folder (macOS `~/Library/Caches/Arbor Studio/material-studio`, or `ARBOR_MS_CACHE`). GLB exports put the
 document's ORM (ao, roughness, metallic) and emission in glTF's own slots and name the document, with its
-subsurface and height maps, in the material's `extras.material_studio`; OBJ uses MTL's PBR keys. Build without
-it: `cargo build --release --no-default-features` (the `material-studio` feature needs the Material Studio
-checkout beside this one, `../material-studio`). The design: Langsommar's `docs/arbor-ms-interop.md`.
+subsurface and height maps, in the material's `extras.material_studio`; OBJ uses MTL's PBR keys. The
+`material-studio` feature links github.com/sandboxly/material-studio, checked out beside this one as
+`../material-studio` (`sh ci/siblings.sh` clones it). Cargo resolves path dependencies even for features
+that are off, so `--no-default-features` still needs the checkout; it leaves the code out of the program.
 
 Material gradients put several materials on one trunk, branch or root generator, blended along each stem, by
 height in metres or by share of the tree's height, with a blend width, a noise mask and contrast (set_material_blend).
@@ -186,9 +187,12 @@ Langsommar's own renderer, the game's `ls_render` crate (its `modelpreview`), in
 its own: the game's sky, sun at the hour on the slider, cascaded shadows, ambient occlusion, antialiasing and colour
 grade, the tree on a patch of ground, one part per material wearing its maps (a Material Studio material's whole
 bake). Agents use `set_view` `game_view` and `game_hour`; `capture_window` shows it. Not drawn yet: the per-vertex
-colour (branch shading, leaf variation), leaves' backlight and wind. It needs the game's checkout at
-`../gamedev/langsommar` (`src/gamepreview.rs`); `cargo build --release --no-default-features --features
-material-studio` builds without it.
+colour (branch shading, leaf variation), leaves' backlight and wind. It links github.com/sandboxly/langsommar-render
+(the renderer's crates, published from the game), checked out at `../gamedev/langsommar` (`sh ci/siblings.sh`;
+`src/gamepreview.rs`). At runtime the renderer reads five files from its `game/data` (the milky way, stars,
+clouds and the moon's two maps): a build from the checkouts finds them there, the packages carry them in a
+`langsommar/` folder and point `LS_GAME_DIR` at it. Without them the view says why and keeps the editor's
+drawing.
 
 ## Roots, forces, pruning and billboards
 

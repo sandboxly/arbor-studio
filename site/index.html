@@ -9,7 +9,7 @@
 <meta property="og:title" content="ArborStudio: game-ready trees. Ready for your favorite AI agent.">
 <meta property="og:description" content="GLB and OBJ with four LODs, a billboard and wind weights. Growth animation. 39 MCP tools. Free and open source, MIT.">
 <meta property="og:image" content="https://sandboxly.github.io/arbor-studio/images/og.png">
-<meta property="og:image:alt" content="ArborStudio v0.5.0: game-ready trees. Next to the text, a hand-authored oak in the editor's viewport.">
+<meta property="og:image:alt" content="ArborStudio v0.6.0: game-ready trees. Next to the text, a hand-authored oak in the editor's viewport.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0c0f0e">
 <link rel="icon" href="docs/images/app-icon.png">
@@ -22,7 +22,7 @@
 <header class="top">
   <div class="wrap top__row">
     <a class="brand" href="./">ArborStudio</a>
-    <span class="ab-badge ab-badge--accent top__ver"><span class="ab-badge__dot"></span>v0.5.0</span>
+    <span class="ab-badge ab-badge--accent top__ver"><span class="ab-badge__dot"></span>v0.6.0</span>
     <nav class="top__links" aria-label="Page sections">
       <a href="#agent">Agent</a>
       <a href="#output">Output</a>
@@ -45,7 +45,7 @@
   <div class="wrap">
     <div class="hero__head">
       <div class="hero__title">
-        <p class="label eyebrow">Tree editor for games · v0.5.0</p>
+        <p class="label eyebrow">Tree editor for games · v0.6.0</p>
         <h1 class="display"><span class="nowrap">Game-ready</span> trees. <span class="display__accent">Ready for your favorite AI&nbsp;agent.</span></h1>
       </div>
       <div class="hero__aside">
@@ -54,7 +54,7 @@
         <div class="cta">
           <a class="ab-btn ab-btn--primary ab-btn--lg js-download" href="#download">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 2v9M4 7l4 4 4-4M2.5 13.5h11"/></svg>
-            <span class="js-download-label">Download v0.5.0</span>
+            <span class="js-download-label">Download v0.6.0</span>
           </a>
           <a class="ab-btn ab-btn--secondary ab-btn--lg" href="https://github.com/sandboxly/arbor-studio">Source on GitHub</a>
         </div>
@@ -251,7 +251,7 @@
     <div class="gen__body">
       <p class="label eyebrow"><span class="n">04</span>Every part has its own controls</p>
       <h2 class="h1">A stack of generators, each with its own sliders.</h2>
-      <p class="lead">Trunk, branches, twigs, roots and leaves are separate generators. Each one has its own settings, and most of them can follow a curve along the parent: longer branches low in the crown, steeper ones at the top.</p>
+      <p class="lead">Trunk, branches, twigs, roots and leaves are separate generators, and so are buds, blossoms and fruit. Each one has its own settings, and most of them can follow a curve along the parent: longer branches low in the crown, steeper ones at the top.</p>
 
       <ol class="stack" aria-label="Generator stack">
         <li><span class="stack__dot"></span>Trunk</li>
@@ -259,10 +259,11 @@
         <li><span class="stack__dot"></span>Branches</li>
         <li><span class="stack__dot"></span>Twigs</li>
         <li><span class="stack__dot stack__dot--leaf"></span>Leaves</li>
+        <li><span class="stack__dot stack__dot--leaf"></span>Blossoms</li>
       </ol>
 
       <ul class="params" aria-label="Some of the parameters">
-        <li>Count per parent</li><li>Phyllotaxis</li><li>Length (× parent)</li><li>Crown profile</li><li>Angle</li><li>Gravity</li><li>Wiggle</li><li>Kink</li><li>Split</li><li>Taper</li><li>Branch welding</li><li>Broken branches</li><li>Flutes</li><li>Bark lumps</li><li>Leaf fold</li><li>Age</li><li>Autumn</li><li>Fallen leaves</li><li>Ambient occlusion</li>
+        <li>Count per parent</li><li>Phyllotaxis</li><li>Length (× parent)</li><li>Crown profile</li><li>Angle</li><li>Gravity</li><li>Wiggle</li><li>Kink</li><li>Split</li><li>Taper</li><li>Branch welding</li><li>Broken branches</li><li>Flutes</li><li>Bark lumps</li><li>Leaf fold</li><li>Age</li><li>Autumn</li><li>Fallen leaves</li><li>Crown fill</li><li>Ambient occlusion</li>
       </ul>
 
       <div class="ab-panel timing">
@@ -282,12 +283,47 @@
   </div>
 </section>
 
-<!-- ============================================================ 05 compare -->
+<!-- ============================================================ 05 materials and light -->
+<section class="section" id="materials">
+  <div class="wrap">
+    <header class="head">
+      <div>
+        <p class="label eyebrow"><span class="n">05</span>Materials and a game's light</p>
+        <h2 class="h1">Blossoms, fruit and Material Studio materials, seen in a real game's light.</h2>
+      </div>
+      <p class="lead">Buds, blossoms and fruit are your own GLB models with their materials, placed on the stems the way leaves are. A material can be a Material Studio document, baked with Material Studio's own code and baked again when you save it there. The Game view shows the tree with the renderer of the game Langsommar.</p>
+    </header>
+
+    <div class="grow">
+      <figure class="frame grow__cell grow__cell--tall">
+        <img src="docs/images/organs-shrub.jpg" width="900" height="900" loading="lazy" alt="A shrub with small white blossoms at the tips of its stems and red berries along them, each one a small GLB model with its own material.">
+        <figcaption>Blossoms at the stem tips and berries hanging along the stems, each one GLB model.</figcaption>
+      </figure>
+      <figure class="frame grow__cell grow__cell--wide">
+        <img src="docs/images/ui-gameview.jpg" width="815" height="691" loading="lazy" alt="The viewport in the Game view: a birch at 17:30, lit by a low sun, with a soft shadow across the grass and clouds in a blue sky. The Game button and the hour slider are at the top left.">
+        <figcaption>The Game view: a birch at 17:30 under the game's sky, sun, shadows, ambient occlusion and grade.</figcaption>
+      </figure>
+    </div>
+
+    <dl class="sheet">
+      <div class="sheet__row"><dt class="label">Buds, blossoms, fruit</dt>
+      <dd>One at every stem tip or along the stems, hanging for fruit. They thin out with the leaves on lower levels of detail and appear in the billboard.</dd></div>
+      <div class="sheet__row"><dt class="label">Material Studio</dt>
+      <dd>Use a <code>.msgraph</code> document as a material. Save it in <a href="https://github.com/sandboxly/material-studio">Material Studio</a> and the tree updates within half a second. GLB exports keep its ambient occlusion, roughness, metallic and emission.</dd></div>
+      <div class="sheet__row"><dt class="label">Game view</dt>
+      <dd>The viewport drawn by <a href="https://github.com/sandboxly/langsommar-render">Langsommar's renderer</a>, at any hour of a midsummer day. A preview only: the export does not change.</dd></div>
+      <div class="sheet__row"><dt class="label">Agents</dt>
+      <dd><code>add_generator</code> takes the kinds <code>buds</code>, <code>blossoms</code> and <code>fruit</code>; <code>set_view</code> takes <code>game_view</code> and <code>game_hour</code>.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<!-- ============================================================ 06 compare -->
 <section class="section" id="compare">
   <div class="wrap">
     <header class="head">
       <div>
-        <p class="label eyebrow"><span class="n">05</span>ArborStudio and SpeedTree</p>
+        <p class="label eyebrow"><span class="n">06</span>ArborStudio and SpeedTree</p>
         <h2 class="h1">SpeedTree does more. Here is where ArborStudio differs.</h2>
       </div>
       <p class="lead">SpeedTree is the reference for game vegetation and has far more features. ArborStudio is younger and smaller, and it adds features when people ask for them.</p>
@@ -316,7 +352,7 @@
         </ul>
       </div>
       <div class="ab-panel ab-panel--dashed">
-        <h3 class="h3"><span class="ab-badge ab-badge--gizmo">Known</span> Rough edges in v0.5.0</h3>
+        <h3 class="h3"><span class="ab-badge ab-badge--gizmo">Known</span> Rough edges in v0.6.0</h3>
         <ul class="dash">
           <li>The macOS build isn't notarised yet. macOS asks you once to allow it under System Settings › Privacy &amp; Security.</li>
           <li>Variations ignore hand edits to single branches.</li>
@@ -333,13 +369,13 @@
   <div class="wrap">
     <div class="dl ab-grid">
       <div class="dl__intro">
-        <p class="label eyebrow"><span class="n">06</span>Download</p>
-        <h2 class="h1">v0.5.0 for macOS, Windows and Linux.</h2>
+        <p class="label eyebrow"><span class="n">07</span>Download</p>
+        <h2 class="h1">v0.6.0 for macOS, Windows and Linux.</h2>
         <a class="ab-btn ab-btn--primary ab-btn--lg js-download" href="https://github.com/sandboxly/arbor-studio/releases/latest">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 2v9M4 7l4 4 4-4M2.5 13.5h11"/></svg>
-          <span class="js-download-label">Download v0.5.0</span>
+          <span class="js-download-label">Download v0.6.0</span>
         </a>
-        <p class="small">The help has 23 pages with pictures, from a first tree to the full parameter reference. <kbd>F1</kbd> in the app opens it. <a href="docs/">Read the docs →</a></p>
+        <p class="small">The help has 24 pages with pictures, from a first tree to the full parameter reference. <kbd>F1</kbd> in the app opens it. <a href="docs/">Read the docs →</a></p>
       </div>
       <div class="dl__files">
         <ul class="files">
@@ -364,7 +400,7 @@
   <div class="wrap">
     <p class="notes" id="m1"><sup>1</sup> Measured with the current build on an Apple M2 Max, median of 20 runs for the oak above and of 20 seeds per preset in the table, timed through the MCP server. LOD0 includes growing the skeleton and building the mesh; all 5 levels includes rendering the billboard atlas.</p>
     <div class="foot__row">
-      <span class="brand brand--sm">ArborStudio 0.5.0</span>
+      <span class="brand brand--sm">ArborStudio 0.6.0</span>
       <span class="foot__fact">MIT licence. Written in Rust.</span>
       <nav aria-label="Footer">
         <a href="docs/">Docs</a>

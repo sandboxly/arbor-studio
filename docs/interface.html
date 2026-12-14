@@ -80,6 +80,10 @@
 <figure><img src="images/light-evening.jpg" alt="Evening"><figcaption>Evening</figcaption></figure>
 <figure><img src="images/light-night.jpg" alt="Night"><figcaption>Night</figcaption></figure>
 </div>
+<h3 id="game-view">Game view</h3>
+<p><strong>Game</strong>, the first of the lighting buttons, draws the viewport with the renderer of the game <a href="https://github.com/sandboxly/langsommar-render">Langsommar</a>: its sky and clouds, the sun where the game's clock puts it, its shadows, ambient occlusion (GTAO), anti-aliasing (TAA) and colour grade, over a patch of the island's grass. It shows how the tree and its materials will look in a real game's light, beside the editor's own lighting. The slider next to the button sets the hour of the game's clear midsummer day, from dawn to night. The line at the bottom left names the graphics card the renderer runs on.</p>
+<figure><img src="images/ui-gameview.jpg" alt="The viewport in the Game view: a birch at 17:30, lit by a low sun from the left, with a soft shadow across the grass and clouds in a blue sky. The Game button and the hour slider are at the top left."><figcaption>A birch in the Game view at 17:30.</figcaption></figure>
+<p>The Game view is a preview: what you export does not change. Leaves are drawn without their backlight and vertex colour, and without wind, for now. Agents switch it with <code>set_view</code> (<code>game_view</code>, <code>game_hour</code>), and <code>capture_window</code> shows it. If the renderer cannot start, the viewport keeps the editor's own drawing and the line at the bottom left says why.</p>
 <h3>Render modes</h3>
 <div class="gallery wide">
 <figure><img src="images/mode-shaded.jpg" alt="Shaded"><figcaption><strong>Shaded</strong>: the finished look with materials.</figcaption></figure>
