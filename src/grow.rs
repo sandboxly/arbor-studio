@@ -616,22 +616,20 @@ fn axis_frame(st: &Stem, q: Vec3) -> (Vec3, Vec3, f32) {
 /// The footprint takes the parent's normal, colour and wind, and the fillet blends them into
 /// the branch's, so the seam is invisible in shading and the joint never separates in wind.
 #[allow(clippy::too_many_arguments)]
-fn weld_onto_parent(m: &mut Mesh, sk: &Skeleton, grids: &[Grid], margin: f32, weld: f32, si: usize, pi: usize) -> bool {
+fn weld_onto_parent(m: &mut Mesh, sk: &Skeleton, grids: &[Grid], margin: f32, weld: f32, si: usize, pi: usize) -> Option<u32> {
     let st = &sk.stems[si];
     let ps = &sk.stems[pi];
     let (gc, gp) = (grids[si], grids[pi]);
     if gc.n < 3 {
-        return false;
+        return None;
     }
-    let Some(s) = (1..gc.n - 1).find(|&i| {
+    let s = (1..gc.n - 1).find(|&i| {
         (0..gc.sides).all(|k| {
             let q = m.pos[gc.v(i, k) as usize];
             let (d, _, _) = axis_info(ps, q);
             d > surface_radius(m, ps, &gp, q) * 1.03
         })
-    }) else {
-        return false;
-    };
+    })?;
     let p0 = st.points[0];
     let ring_c = st.points[s as usize];
     let dir = (ring_c - p0).normalize_or(Vec3::Y);
@@ -702,7 +700,7 @@ fn weld_onto_parent(m: &mut Mesh, sk: &Skeleton, grids: &[Grid], margin: f32, we
             }
         }
     }
-    true
+    Some(s)
 }
 
 /// A new vertex blended from existing ones (used for openings cut into a parent's bark).
@@ -1111,6 +1109,37 @@ fn join_branch(m: &mut Mesh, sk: &Skeleton, grids: &[Grid], removed: &mut [Vec<b
     Some(s)
 }
 
+/// The parent's bark mapping extended off its surface: (u, v) of the point of its tube in line
+/// with `p` (the angle around its axis, from its ring's first vertex, and the position along it).
+/// `n` is how many of its rings are built, `tiling_u` its repeats around.
+fn parent_mapping(m: &Mesh, ps: &Stem, gp: &Grid, n: usize, tiling_u: f32, p: Vec3) -> [f32; 2] {
+    let mut best = (f32::MAX, 0usize, 0.0f32);
+    for i in 0..n - 1 {
+        let (a, b) = (ps.points[i], ps.points[i + 1]);
+        let ab = b - a;
+        let t = ((p - a).dot(ab) / ab.length_squared().max(1e-12)).clamp(0.0, 1.0);
+        let d = p.distance_squared(a + ab * t);
+        if d < best.0 {
+            best = (d, i, t);
+        }
+    }
+    let (_, i, t) = best;
+    let (a, b) = (ps.points[i], ps.points[i + 1]);
+    let ta = (b - a).normalize_or(Vec3::Y);
+    let c = a.lerp(b, t);
+    let flat = |q: Vec3| (q - a) - ta * (q - a).dot(ta);
+    let b1 = flat(m.pos[gp.v(i as u32, 0) as usize]).normalize_or(ta.any_orthonormal_vector());
+    let mut b2 = ta.cross(b1);
+    if flat(m.pos[gp.v(i as u32, 1) as usize]).dot(b2) < 0.0 {
+        b2 = -b2;
+    }
+    let w = p - c;
+    let th = w.dot(b2).atan2(w.dot(b1)).rem_euclid(TAU);
+    let v0 = m.uv[gp.v(i as u32, 0) as usize][1];
+    let v1 = m.uv[gp.v(i as u32 + 1, 0) as usize][1];
+    [th / TAU * tiling_u, v0 + (v1 - v0) * t]
+}
+
 /// Cross-fade the bark where a stitched branch meets its parent: the collar starts with the
 /// parent's texture mapping (exactly the parent's coordinates at the opening, so there is no
 /// seam) and fades into the branch's own mapping over a few branch radii. The parent's mapping
@@ -1130,33 +1159,7 @@ fn joint_crossfade(m: &mut Mesh, sk: &Skeleton, gp: &Grid, gc: &Grid, si: usize,
     }
     let wrap_u = |x: f32| (x + 0.5 * tiling_u).rem_euclid(tiling_u) - 0.5 * tiling_u;
     // the parent's mapping, projected: (u, v) of the point of its tube in line with `p`
-    let pmap = |m: &Mesh, p: Vec3| -> [f32; 2] {
-        let mut best = (f32::MAX, 0usize, 0.0f32);
-        for i in 0..n - 1 {
-            let (a, b) = (ps.points[i], ps.points[i + 1]);
-            let ab = b - a;
-            let t = ((p - a).dot(ab) / ab.length_squared().max(1e-12)).clamp(0.0, 1.0);
-            let d = p.distance_squared(a + ab * t);
-            if d < best.0 {
-                best = (d, i, t);
-            }
-        }
-        let (_, i, t) = best;
-        let (a, b) = (ps.points[i], ps.points[i + 1]);
-        let ta = (b - a).normalize_or(Vec3::Y);
-        let c = a.lerp(b, t);
-        let flat = |q: Vec3| (q - a) - ta * (q - a).dot(ta);
-        let b1 = flat(m.pos[gp.v(i as u32, 0) as usize]).normalize_or(ta.any_orthonormal_vector());
-        let mut b2 = ta.cross(b1);
-        if flat(m.pos[gp.v(i as u32, 1) as usize]).dot(b2) < 0.0 {
-            b2 = -b2;
-        }
-        let w = p - c;
-        let th = w.dot(b2).atan2(w.dot(b1)).rem_euclid(TAU);
-        let v0 = m.uv[gp.v(i as u32, 0) as usize][1];
-        let v1 = m.uv[gp.v(i as u32 + 1, 0) as usize][1];
-        [th / TAU * tiling_u, v0 + (v1 - v0) * t]
-    };
+    let pmap = |m: &Mesh, p: Vec3| -> [f32; 2] { parent_mapping(m, ps, gp, n, tiling_u, p) };
     // one reference so the projected u never jumps across the parent's seam within this joint
     let u_ref = pmap(m, st.points[s as usize])[0];
     let unwrapped = |m: &Mesh, p: Vec3| {
@@ -1231,6 +1234,132 @@ fn joint_crossfade(m: &mut Mesh, sk: &Skeleton, gp: &Grid, gc: &Grid, si: usize,
         }
         for k in 0..=gc.sides {
             set(m, gc.base + j * gc.ring + k, w);
+        }
+    }
+}
+
+/// The parent's own texture coordinates on its bark at `p` (a point on or just off it): the
+/// nearest of its tube's triangles around the closest part of its axis, interpolated there.
+fn parent_surface_uv(m: &Mesh, ps: &Stem, gp: &Grid, n: usize, p: Vec3) -> [f32; 2] {
+    let mut seg = (f32::MAX, 0usize);
+    for i in 0..n - 1 {
+        let (a, b) = (ps.points[i], ps.points[i + 1]);
+        let ab = b - a;
+        let t = ((p - a).dot(ab) / ab.length_squared().max(1e-12)).clamp(0.0, 1.0);
+        let d = p.distance_squared(a + ab * t);
+        if d < seg.0 {
+            seg = (d, i);
+        }
+    }
+    // the ring's own vertices, the seam's duplicate included (k = sides), so u never wraps
+    let at = |j: usize, k: u32| (gp.base + j as u32 * gp.ring + k) as usize;
+    let mut best = (f32::MAX, [0.0f32; 2]);
+    for j in seg.1.saturating_sub(1)..(seg.1 + 2).min(n - 1) {
+        for k in 0..gp.sides {
+            let (a, b, c, d) = (at(j, k), at(j, k + 1), at(j + 1, k), at(j + 1, k + 1));
+            for tri in [[a, b, c], [b, d, c]] {
+                let (q, w) = closest_on_triangle(p, m.pos[tri[0]], m.pos[tri[1]], m.pos[tri[2]]);
+                let dd = p.distance_squared(q);
+                if dd < best.0 {
+                    let uv = |c: usize| w[0] * m.uv[tri[0]][c] + w[1] * m.uv[tri[1]][c] + w[2] * m.uv[tri[2]][c];
+                    best = (dd, [uv(0), uv(1)]);
+                }
+            }
+        }
+    }
+    best.1
+}
+
+/// The point of triangle `a b c` nearest `p`, and its barycentric weights there.
+fn closest_on_triangle(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> (Vec3, [f32; 3]) {
+    // Ericson, Real-Time Collision Detection 5.1.5
+    let (ab, ac, ap) = (b - a, c - a, p - a);
+    let (d1, d2) = (ab.dot(ap), ac.dot(ap));
+    if d1 <= 0.0 && d2 <= 0.0 {
+        return (a, [1.0, 0.0, 0.0]);
+    }
+    let bp = p - b;
+    let (d3, d4) = (ab.dot(bp), ac.dot(bp));
+    if d3 >= 0.0 && d4 <= d3 {
+        return (b, [0.0, 1.0, 0.0]);
+    }
+    let vc = d1 * d4 - d3 * d2;
+    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
+        let v = d1 / (d1 - d3);
+        return (a + ab * v, [1.0 - v, v, 0.0]);
+    }
+    let cp = p - c;
+    let (d5, d6) = (ab.dot(cp), ac.dot(cp));
+    if d6 >= 0.0 && d5 <= d6 {
+        return (c, [0.0, 0.0, 1.0]);
+    }
+    let vb = d5 * d2 - d1 * d6;
+    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
+        let w = d2 / (d2 - d6);
+        return (a + ac * w, [1.0 - w, 0.0, w]);
+    }
+    let va = d3 * d6 - d5 * d4;
+    if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
+        let w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+        return (b + (c - b) * w, [0.0, 1.0 - w, w]);
+    }
+    let denom = 1.0 / (va + vb + vc);
+    let (v, w) = (vb * denom, vc * denom);
+    (a + ab * v + ac * w, [1.0 - v - w, v, w])
+}
+
+/// Cross-fade the bark where a welded branch wraps onto its parent. The fillet lies over the
+/// parent's bark with the branch's own texture mapping, which showed a line all round its edge
+/// (a pine's, a birch's roots: the seam a stitched joint's cross-fade already hid). Now its
+/// footprint shows exactly the parent's bark under it (the parent's coordinates there, read off
+/// its triangles), and the bark fades into the branch's own along the fillet and a few branch
+/// radii beyond. Between the footprint and the end of the fade the parent's mapping is extended
+/// by projecting onto its axis, corrected per line of the fillet to the footprint's real
+/// coordinates, as the stitched cross-fade does at its opening.
+fn weld_crossfade(m: &mut Mesh, sk: &Skeleton, grids: &[Grid], si: usize, pi: usize, s: u32) {
+    let (st, ps) = (&sk.stems[si], &sk.stems[pi]);
+    let (gc, gp) = (&grids[si], &grids[pi]);
+    let n = ps.points.len().min(gp.n as usize);
+    if n < 2 || s == 0 || gc.sides == 0 {
+        return;
+    }
+    let ring0 = gp.base as usize;
+    let tiling_u = (m.uv[ring0 + 1][0] - m.uv[ring0][0]) * gp.sides as f32;
+    if tiling_u.abs() < 1e-5 {
+        return;
+    }
+    let wrap_u = |x: f32| (x + 0.5 * tiling_u).rem_euclid(tiling_u) - 0.5 * tiling_u;
+    // one reference so the projected u never jumps across the parent's seam within this joint
+    let foot_c = (0..gc.sides).map(|k| m.pos[gc.v(0, k) as usize]).sum::<Vec3>() / gc.sides as f32;
+    let u_ref = parent_mapping(m, ps, gp, n, tiling_u, foot_c)[0];
+    let unwrapped = |m: &Mesh, p: Vec3| {
+        let q = parent_mapping(m, ps, gp, n, tiling_u, p);
+        [u_ref + wrap_u(q[0] - u_ref), q[1]]
+    };
+    let beyond = st.radii[s as usize].max(0.002) * 3.0;
+    if m.xuv.len() < m.pos.len() {
+        m.xuv.resize(m.pos.len(), [0.0; 3]);
+    }
+    for k in 0..=gc.sides {
+        let at = |j: u32| (gc.base + j * gc.ring + k) as usize;
+        let foot = m.pos[at(0)];
+        let real = parent_surface_uv(m, ps, gp, n, foot);
+        let q = unwrapped(m, foot);
+        let fix = [wrap_u(real[0] - q[0]), real[1] - q[1]];
+        let fillet: f32 = (1..=s.min(gc.n - 1)).map(|j| m.pos[at(j)].distance(m.pos[at(j - 1)])).sum();
+        let len = (fillet + beyond).max(1e-4);
+        let mut arc = 0.0f32;
+        for j in 0..gc.n {
+            if j > 0 {
+                arc += m.pos[at(j)].distance(m.pos[at(j - 1)]);
+            }
+            let t = (arc / len).min(1.0);
+            let w = 1.0 - t * t * (3.0 - 2.0 * t);
+            if w <= 0.0 {
+                break;
+            }
+            let q = unwrapped(m, m.pos[at(j)]);
+            m.xuv[at(j)] = [q[0] + fix[0], q[1] + fix[1], w];
         }
     }
 }
@@ -2343,7 +2472,17 @@ pub fn build_mesh_with(doc: &Document, sk: &Skeleton, lodf: &Lod, level: u32) ->
                         }
                     }
                     JoinMethod::Weld => {
-                        grids[si].welded = weld_onto_parent(&mut m, sk, &grids, margin, weld, si, pi);
+                        let s = weld_onto_parent(&mut m, sk, &grids, margin, weld, si, pi);
+                        grids[si].welded = s.is_some();
+                        // cross-fade the fillet's bark into the parent's where the branch wears
+                        // the parent's own material (its first layer, under any gradient)
+                        let same = match (doc.get(st.gen), doc.get(sk.stems[pi].gen)) {
+                            (Some(a), Some(b)) => a.material == b.material && a.blend.is_none(),
+                            _ => false,
+                        };
+                        if let (Some(s), true) = (s, same) {
+                            weld_crossfade(&mut m, sk, &grids, si, pi, s);
+                        }
                     }
                 }
             }
@@ -2827,4 +2966,39 @@ fn noise3(p: Vec3) -> f32 {
         lerp(lerp(c(0, 0, 1), c(1, 0, 1), u.x), lerp(c(0, 1, 1), c(1, 1, 1), u.x), u.y),
         u.z,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A welded root's fillet starts in its parent's bark (the weight 1 at the footprint, the
+    /// parent's own coordinates there) and fades into its own along the root: no line round
+    /// its edge (LANG-150, the weld trees' roots).
+    #[test]
+    fn welded_roots_cross_fade_into_the_trunk() {
+        let mut doc = Document::default();
+        doc.settings.join_branches = true;
+        doc.settings.join_method = JoinMethod::Weld;
+        let trunk = doc.generators.iter().find(|g| g.kind == GenKind::Trunk).unwrap().id;
+        let roots = doc.add(GenKind::Roots, Some(trunk), Some("Roots".into())).unwrap();
+        let mat = doc.generators.iter().find(|g| g.id == trunk).unwrap().material;
+        for g in &mut doc.generators {
+            if g.id == roots {
+                g.material = mat;
+            }
+        }
+        let sk = grow(&doc, 0);
+        let m = build_mesh(&doc, &sk, 0);
+        let root_stems: Vec<usize> = sk.stems.iter().enumerate().filter(|(_, s)| s.gen == roots).map(|(i, _)| i).collect();
+        assert!(!root_stems.is_empty(), "no roots grew");
+        let w = |i: usize| m.xuv.get(i).map_or(0.0, |x| x[2]);
+        let on_roots: Vec<usize> = (0..m.pos.len()).filter(|&i| root_stems.contains(&(m.stem[i] as usize))).collect();
+        let full = on_roots.iter().filter(|&&i| w(i) > 0.999).count();
+        let faded = on_roots.iter().filter(|&&i| w(i) == 0.0).count();
+        assert!(full > 0, "no root vertex shows the trunk's bark");
+        assert!(faded > 0, "no root vertex shows its own bark");
+        // the trunk's own vertices (its first stem: forked leaders weld onto it) take none
+        assert!((0..m.pos.len()).filter(|&i| m.stem[i] == 0 && !m.leaf[i]).all(|i| w(i) == 0.0));
+    }
 }
