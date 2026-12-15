@@ -1109,10 +1109,17 @@ fn join_branch(m: &mut Mesh, sk: &Skeleton, grids: &[Grid], removed: &mut [Vec<b
     Some(s)
 }
 
-/// The parent's bark mapping extended off its surface: (u, v) of the point of its tube in line
-/// with `p` (the angle around its axis, from its ring's first vertex, and the position along it).
+/// The parent's bark mapping extended off its surface at the parent's own texel density:
+/// (u, v, s) for `p`, where u is the angle around its axis (from its ring's first vertex) and v
+/// the position along it, continued past its ends and, by `p`'s distance off its bark, toward the
+/// side of the axis the child heads (`lean`, +1 along the axis's direction there, -1 against).
+/// s is `p`'s distance from the axis over the parent's radius there (at least 1): u measured from
+/// a reference angle times s is arc length at the bark's density. Projecting onto the axis
+/// alone (the first version) gave every point of a root running out along the ground one row of
+/// the parent's texture, magnified 2 to 20 times: a smear (LANG-150).
 /// `n` is how many of its rings are built, `tiling_u` its repeats around.
-fn parent_mapping(m: &Mesh, ps: &Stem, gp: &Grid, n: usize, tiling_u: f32, p: Vec3) -> [f32; 2] {
+#[allow(clippy::too_many_arguments)]
+fn parent_mapping(m: &Mesh, ps: &Stem, gp: &Grid, n: usize, tiling_u: f32, p: Vec3, lean: f32) -> [f32; 3] {
     let mut best = (f32::MAX, 0usize, 0.0f32);
     for i in 0..n - 1 {
         let (a, b) = (ps.points[i], ps.points[i + 1]);
@@ -1137,7 +1144,35 @@ fn parent_mapping(m: &Mesh, ps: &Stem, gp: &Grid, n: usize, tiling_u: f32, p: Ve
     let th = w.dot(b2).atan2(w.dot(b1)).rem_euclid(TAU);
     let v0 = m.uv[gp.v(i as u32, 0) as usize][1];
     let v1 = m.uv[gp.v(i as u32 + 1, 0) as usize][1];
-    [th / TAU * tiling_u, v0 + (v1 - v0) * t]
+    // the parent's radius here, from its rings (the bark as built, not the skeleton's radius)
+    let ra = flat(m.pos[gp.v(i as u32, 0) as usize]).length();
+    let rb = {
+        let q = m.pos[gp.v(i as u32 + 1, 0) as usize] - b;
+        (q - ta * q.dot(ta)).length()
+    };
+    let rp = (ra + (rb - ra) * t).max(1e-4);
+    let axial = w.dot(ta); // nonzero only past the axis's ends
+    let r = (w - ta * axial).length();
+    let dv_dm = (v1 - v0) / (b - a).length().max(1e-6);
+    let v = v0 + (v1 - v0) * t + dv_dm * (axial + lean * (r - rp).max(0.0));
+    [th / TAU * tiling_u, v, (r / rp).max(1.0)]
+}
+
+/// Which way along the parent's axis a child heads from point `at` (+1 with the axis's
+/// direction at its nearest segment, -1 against): the side `parent_mapping` continues the
+/// parent's bark toward. One value per joint, so it cannot flip within a collar.
+fn lean_of(ps: &Stem, n: usize, at: Vec3, heading: Vec3) -> f32 {
+    let mut best = (f32::MAX, Vec3::Y);
+    for i in 0..n - 1 {
+        let (a, b) = (ps.points[i], ps.points[i + 1]);
+        let ab = b - a;
+        let t = ((at - a).dot(ab) / ab.length_squared().max(1e-12)).clamp(0.0, 1.0);
+        let d = at.distance_squared(a + ab * t);
+        if d < best.0 {
+            best = (d, ab);
+        }
+    }
+    if heading.dot(best.1) >= 0.0 { 1.0 } else { -1.0 }
 }
 
 /// Cross-fade the bark where a stitched branch meets its parent: the collar starts with the
@@ -1159,12 +1194,14 @@ fn joint_crossfade(m: &mut Mesh, sk: &Skeleton, gp: &Grid, gc: &Grid, si: usize,
     }
     let wrap_u = |x: f32| (x + 0.5 * tiling_u).rem_euclid(tiling_u) - 0.5 * tiling_u;
     // the parent's mapping, projected: (u, v) of the point of its tube in line with `p`
-    let pmap = |m: &Mesh, p: Vec3| -> [f32; 2] { parent_mapping(m, ps, gp, n, tiling_u, p) };
+    let last = (s as usize + 2).min(st.points.len() - 1);
+    let lean = lean_of(ps, n, st.points[s as usize], st.points[last] - st.points[s as usize]);
+    let pmap = |m: &Mesh, p: Vec3| -> [f32; 3] { parent_mapping(m, ps, gp, n, tiling_u, p, lean) };
     // one reference so the projected u never jumps across the parent's seam within this joint
     let u_ref = pmap(m, st.points[s as usize])[0];
     let unwrapped = |m: &Mesh, p: Vec3| {
         let q = pmap(m, p);
-        [u_ref + wrap_u(q[0] - u_ref), q[1]]
+        [u_ref + wrap_u(q[0] - u_ref) * q[2], q[1]]
     };
     // correction at every rim vertex: its real parent coordinates minus the projection
     let rim_fix: Vec<(f32, [f32; 2])> = rim
@@ -1331,10 +1368,12 @@ fn weld_crossfade(m: &mut Mesh, sk: &Skeleton, grids: &[Grid], si: usize, pi: us
     let wrap_u = |x: f32| (x + 0.5 * tiling_u).rem_euclid(tiling_u) - 0.5 * tiling_u;
     // one reference so the projected u never jumps across the parent's seam within this joint
     let foot_c = (0..gc.sides).map(|k| m.pos[gc.v(0, k) as usize]).sum::<Vec3>() / gc.sides as f32;
-    let u_ref = parent_mapping(m, ps, gp, n, tiling_u, foot_c)[0];
+    let last = (s as usize + 2).min(st.points.len() - 1);
+    let lean = lean_of(ps, n, foot_c, st.points[last] - foot_c);
+    let u_ref = parent_mapping(m, ps, gp, n, tiling_u, foot_c, lean)[0];
     let unwrapped = |m: &Mesh, p: Vec3| {
-        let q = parent_mapping(m, ps, gp, n, tiling_u, p);
-        [u_ref + wrap_u(q[0] - u_ref), q[1]]
+        let q = parent_mapping(m, ps, gp, n, tiling_u, p, lean);
+        [u_ref + wrap_u(q[0] - u_ref) * q[2], q[1]]
     };
     let beyond = st.radii[s as usize].max(0.002) * 3.0;
     if m.xuv.len() < m.pos.len() {
@@ -3000,5 +3039,27 @@ mod tests {
         assert!(faded > 0, "no root vertex shows its own bark");
         // the trunk's own vertices (its first stem: forked leaders weld onto it) take none
         assert!((0..m.pos.len()).filter(|&i| m.stem[i] == 0 && !m.leaf[i]).all(|i| w(i) == 0.0));
+        // and the trunk's bark on the root shows at the trunk's own texel density, not one row
+        // of it stretched out along the root (the first version's smear: 2 to 20 times)
+        let density = |t: &[u32; 3], uv: &dyn Fn(usize) -> [f32; 2]| {
+            let (a, b, c) = (m.pos[t[0] as usize], m.pos[t[1] as usize], m.pos[t[2] as usize]);
+            let world = (b - a).cross(c - a).length();
+            let (p, q, r) = (uv(t[0] as usize), uv(t[1] as usize), uv(t[2] as usize));
+            let tex = ((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])).abs();
+            (world > 1e-8).then(|| (tex / world).sqrt())
+        };
+        let median = |mut v: Vec<f32>| {
+            v.sort_by(f32::total_cmp);
+            v[v.len() / 2]
+        };
+        let trunk = median(m.tris.iter().filter(|t| t.iter().all(|&i| m.stem[i as usize] == 0 && !m.leaf[i as usize])).filter_map(|t| density(t, &|i| m.uv[i])).collect());
+        let faded_in: Vec<f32> = m
+            .tris
+            .iter()
+            .filter(|t| t.iter().all(|&i| root_stems.contains(&(m.stem[i as usize] as usize)) && w(i as usize) > 0.3))
+            .filter_map(|t| density(t, &|i| [m.xuv[i][0], m.xuv[i][1]]))
+            .collect();
+        let ratio = median(faded_in) / trunk;
+        assert!((0.5..2.0).contains(&ratio), "the trunk's bark on the roots at {ratio:.2} of its density");
     }
 }
